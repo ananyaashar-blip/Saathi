@@ -24,11 +24,11 @@ function go(hash) {
 
 function showBanner() {
   const missing = [];
-  if (!services.transcription) missing.push('Wispr Flow (WISPR_API_KEY): using your browser’s speech recognition where it exists');
-  if (!services.language) missing.push('Sarvam AI (SARVAM_API_KEY): using the browser voice; summaries and translation are off. Try the sample visit.');
+  if (!services.language) missing.push('Sarvam AI (SARVAM_API_KEY): listening uses your browser’s speech recognition and voice; summaries and translation are off. Try the sample visit.');
+  else if (!services.transcription) missing.push('Listening has switched to your browser’s speech recognition.');
   const el = $('#banner');
   el.hidden = missing.length === 0;
-  el.innerHTML = missing.length ? `Key not set: ${missing.map((m) => `<div>• ${m}</div>`).join('')}` : '';
+  el.innerHTML = missing.length ? `${services.language ? '' : 'Key not set: '}${missing.map((m) => `<div>• ${m}</div>`).join('')}` : '';
 }
 
 function route() {
@@ -80,7 +80,8 @@ async function boot() {
     const h = await api.health();
     services = {
       transcription: Boolean(h.services && h.services.transcription.ready),
-      language: Boolean(h.services && h.services.language.ready)
+      language: Boolean(h.services && h.services.language.ready),
+      sttName: (h.services && h.services.transcription.provider) || 'Browser'
     };
   } catch { /* server unreachable: everything shows "key not set" */ }
   voice.setServices(services);
@@ -88,13 +89,16 @@ async function boot() {
 
   onApiError((err) => {
     if (err.code === 'key_not_set') {
+      if (err.service === 'Sarvam AI') { services.language = false; services.transcription = false; }
       if (err.service === 'Wispr Flow') services.transcription = false;
-      if (err.service === 'Sarvam AI') services.language = false;
       voice.setServices(services);
-      showBanner();
     }
+    // voice.js may also switch listening to the browser after a failed transcription.
+    services.transcription = voice.services.transcription && services.transcription;
+    showBanner();
   });
 
+  window.addEventListener('saathi-stt-switched', () => { services.transcription = false; showBanner(); });
   window.addEventListener('hashchange', route);
   if (!location.hash) location.hash = store.profile && store.profile.name ? '#/home' : '#/welcome';
   else route();

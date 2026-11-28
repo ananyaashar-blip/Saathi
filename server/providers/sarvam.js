@@ -57,6 +57,86 @@ export function splitText(text, max) {
   return out;
 }
 
+// ---- Speech to text (Saaras) ----------------------------------------------------
+// REST accepts at most 30 seconds per request, so longer WAV audio is split here.
+const STT_MODEL = process.env.SARVAM_STT_MODEL || 'saaras:v4';
+const STT_MODE = process.env.SARVAM_STT_MODE || 'transcribe';
+const MAX_SECONDS = 28;
+
+// Split a 16-bit mono WAV (as made by the app) into pieces of at most MAX_SECONDS.
+export function splitWav(buf) {
+  if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF') return [buf];
+  const rate = buf.readUInt32LE(24);
+  const bytesPerSec = buf.readUInt32LE(28) || rate * 2;
+  // Find the "data" chunk (usually at byte 36).
+  let off = 12;
+  while (off + 8 <= buf.length && buf.toString('ascii', off, off + 4) !== 'data') off += 8 + buf.readUInt32LE(off + 4);
+  if (off + 8 > buf.length) return [buf];
+  const data = buf.subarray(off + 8);
+  const step = Math.floor((bytesPerSec * MAX_SECONDS) / 2) * 2;
+  if (data.length <= step) return [buf];
+  const pieces = [];
+  for (let i = 0; i < data.length; i += step) {
+    const part = data.subarray(i, Math.min(data.length, i + step));
+    const head = Buffer.from(buf.subarray(0, 44));
+    head.write('data', 36, 'ascii');
+    head.writeUInt32LE(36 + part.length, 4);
+    head.writeUInt32LE(part.length, 40);
+    pieces.push(Buffer.concat([head, part]));
+  }
+  return pieces;
+}
+
+async function sttOnce(wav, languageCode, keyterms) {
+  const send = async (withTerms) => {
+    const form = new FormData();
+    form.append('file', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
+    form.append('model', STT_MODEL);
+    form.append('mode', STT_MODE);
+    form.append('language_code', languageCode);
+    if (withTerms) for (const k of keyterms.slice(0, 50)) form.append('keyterms', String(k).slice(0, 64));
+    const res = await fetch(BASE + '/speech-to-text', {
+      method: 'POST',
+      headers: { 'api-subscription-key': process.env.SARVAM_API_KEY },
+      body: form
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* not JSON */ }
+    return { ok: res.ok, status: res.status, json, text };
+  };
+  let r = await send(keyterms.length > 0);
+  // If the optional key terms are rejected, try once more without them.
+  if (!r.ok && keyterms.length && (r.status === 400 || r.status === 422)) r = await send(false);
+  if (!r.ok) {
+    const e = r.json && r.json.error;
+    throw new ProviderError('Sarvam AI', r.status, (e && (e.message || e.code)) || r.text.slice(0, 200));
+  }
+  return r.json || {};
+}
+
+/**
+ * @param {object} o
+ * @param {string} o.audio base64 WAV
+ * @param {string[]} [o.languages] expected languages; one = force it, several = auto-detect
+ * @param {string[]} [o.keyterms] words to help recognition (medicine names)
+ */
+export async function transcribe({ audio, languages, keyterms = [] }) {
+  requireKey();
+  if (!audio || typeof audio !== 'string') throw new ProviderError('Sarvam AI', 400, 'No audio was sent');
+  const wav = Buffer.from(audio, 'base64');
+  const langs = Array.isArray(languages) ? languages.filter(Boolean) : [];
+  const languageCode = langs.length === 1 ? toSarvam(langs[0]) : 'unknown';
+  const texts = [];
+  let detected = null;
+  for (const piece of splitWav(wav)) {
+    const r = await sttOnce(piece, languageCode, keyterms);
+    if (r.transcript) texts.push(r.transcript.trim());
+    if (!detected && r.language_code) detected = r.language_code;
+  }
+  return { text: texts.join(' ').trim(), language: detected || (langs[0] ? toSarvam(langs[0]) : 'hi-IN') };
+}
+
 export async function translate({ text, source = 'auto', target, mode = 'modern-colloquial' }) {
   const src = source === 'auto' ? 'auto' : toSarvam(source);
   const tgt = toSarvam(target);

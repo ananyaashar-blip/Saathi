@@ -1,5 +1,5 @@
 // Saathi's ears and voice.
-// Hearing: microphone -> 16 kHz WAV -> Wispr Flow. If no Wispr key, the browser's own
+// Hearing: microphone -> 16 kHz WAV -> Sarvam AI (or Wispr Flow). With no key, the browser’s own
 // speech recognition is used where available (Chrome), so the app still works for a demo.
 // Speaking: Sarvam AI's Bulbul voices. If no Sarvam key, the browser's built-in voice.
 import { Mic, wavBase64, durationSeconds } from './audio.js';
@@ -19,8 +19,12 @@ export class Voice {
 
   setServices(s) { this.services = { ...this.services, ...s }; }
 
+  get browserCanHear() {
+    return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
+
   get canHear() {
-    return this.services.transcription || Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    return this.services.transcription || this.browserCanHear;
   }
 
   async openMic() { await this.mic.open(); }
@@ -93,9 +97,21 @@ export class Voice {
       const pcm = await this.mic.listenOnce({ signal, onState, startTimeoutMs, silenceMs, maxMs });
       if (!pcm || durationSeconds(pcm) < 0.35) return null;
       onState && onState('thinking');
-      const r = await api.transcribe(wavBase64(pcm), languages || (lang ? [lang] : undefined), {
-        dictionary: this.dictionary, userName: this.userName || undefined
-      });
+      let r;
+      try {
+        r = await api.transcribe(wavBase64(pcm), languages || (lang ? [lang] : undefined), {
+          dictionary: this.dictionary, userName: this.userName || undefined
+        });
+      } catch (err) {
+        // Out of credits, key missing, service down: carry on with the browser's recogniser.
+        if (this.browserCanHear && err.code !== 'offline') {
+          this.services.transcription = false;
+          err.code = 'switched_to_browser';
+          err.message = 'I’ve switched to your phone’s own speech recognition. Please say that again.';
+          window.dispatchEvent(new Event('saathi-stt-switched'));
+        }
+        throw err;
+      }
       return { text: (r.text || '').trim(), language: r.language || lang, seconds: durationSeconds(pcm) };
     }
     return this._browserHear({ lang, signal, onState });
@@ -104,7 +120,7 @@ export class Voice {
   _browserHear({ lang = 'hi', signal, onState }) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      const e = new Error('No speech recognition available. Add WISPR_API_KEY to .env, or use Chrome.');
+      const e = new Error('No speech recognition available. Add SARVAM_API_KEY to .env, or use Chrome.');
       e.code = 'no_stt';
       return Promise.reject(e);
     }

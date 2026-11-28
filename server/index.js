@@ -18,6 +18,17 @@ app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['htm
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+// Who does speech-to-text: Sarvam by default, Wispr Flow if chosen (or if it's the only key).
+// With neither key, the browser's own speech recognition takes over on the phone.
+function sttProvider() {
+  const pref = String(process.env.STT_PROVIDER || '').toLowerCase();
+  if (pref === 'wispr' && wispr.isConfigured()) return 'wispr';
+  if (sarvam.isConfigured()) return 'sarvam';
+  if (wispr.isConfigured()) return 'wispr';
+  return null;
+}
+const STT_NAMES = { sarvam: 'Sarvam AI', wispr: 'Wispr Flow' };
+
 // Wrap async routes so errors become friendly JSON instead of crashes.
 const route = (fn) => async (req, res) => {
   try {
@@ -33,7 +44,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     services: {
-      transcription: { provider: 'Wispr Flow', ready: wispr.isConfigured(), envVar: 'WISPR_API_KEY' },
+      transcription: { provider: STT_NAMES[sttProvider()] || 'Browser', ready: Boolean(sttProvider()), envVar: 'SARVAM_API_KEY' },
       language: { provider: 'Sarvam AI', ready: sarvam.isConfigured(), envVar: 'SARVAM_API_KEY' }
     },
     languages: LANGUAGES
@@ -42,13 +53,19 @@ app.get('/api/health', (req, res) => {
 
 // Speech to text. Body: { audio: base64 WAV 16 kHz, languages?: ['hi', ...], dictionary?: [...], userName? }
 app.post('/api/transcribe', route(async (b) => {
-  const r = await wispr.transcribe({
+  const provider = sttProvider();
+  if (!provider) throw new KeyNotSetError('Sarvam AI', 'SARVAM_API_KEY');
+  const dictionary = Array.isArray(b.dictionary) ? b.dictionary : [];
+  if (provider === 'wispr') {
+    const r = await wispr.transcribe({ audio: b.audio, languages: b.languages, dictionary, userName: b.userName });
+    return { ...r, provider: 'Wispr Flow' };
+  }
+  const r = await sarvam.transcribe({
     audio: b.audio,
     languages: b.languages,
-    dictionary: Array.isArray(b.dictionary) ? b.dictionary : [],
-    userName: b.userName
+    keyterms: [...new Set([...dictionary, ...wispr.MEDICINE_DICTIONARY])]
   });
-  return r;
+  return { text: r.text, language: toIso(r.language), provider: 'Sarvam AI' };
 }));
 
 // Text to text. Body: { text, source?: 'auto' | code, target: code }
@@ -101,8 +118,9 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'in
 if (process.env.NODE_ENV !== 'test') {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Saathi is running on http://localhost:${PORT}`);
-    console.log(`  Wispr Flow (transcription): ${wispr.isConfigured() ? 'ready' : 'key not set (WISPR_API_KEY)'}`);
-    console.log(`  Sarvam AI (translate, voice, summaries): ${sarvam.isConfigured() ? 'ready' : 'key not set (SARVAM_API_KEY)'}`);
+    console.log(`  Sarvam AI (listening, voice, translation, summaries): ${sarvam.isConfigured() ? 'ready' : 'key not set (SARVAM_API_KEY)'}`);
+    console.log(`  Wispr Flow (optional listening): ${wispr.isConfigured() ? 'ready' : 'not set'}`);
+    console.log(`  Listening uses: ${STT_NAMES[sttProvider()] || 'the browser’s speech recognition (no key set)'}`);
   });
 }
 

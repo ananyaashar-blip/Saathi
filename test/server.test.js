@@ -52,3 +52,17 @@ test('starts without keys and says which key is missing', async () => {
     server.close();
   }
 });
+
+test('splits WAV audio longer than Sarvam’s 30-second limit', async () => {
+  const { splitWav } = await import('../server/providers/sarvam.js');
+  const rate = 16000, seconds = 70;
+  const data = Buffer.alloc(rate * 2 * seconds);
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVE', 8);
+  head.write('fmt ', 12); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
+  head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  const pieces = splitWav(Buffer.concat([head, data]));
+  assert.equal(pieces.length, 3);
+  assert.ok(pieces.every((p) => p.readUInt32LE(40) <= rate * 2 * 28));
+});

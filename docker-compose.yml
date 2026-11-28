@@ -7,7 +7,8 @@ services:
       # Read from your shell or a .env file next to this one. The app starts without them
       # and shows "key not set" for the features that need them.
       - PORT=3000
-      - WISPR_API_KEY=${WISPR_API_KEY:-}
       - SARVAM_API_KEY=${SARVAM_API_KEY:-}
       - SARVAM_TTS_SPEAKER=${SARVAM_TTS_SPEAKER:-}
+      - WISPR_API_KEY=${WISPR_API_KEY:-}
+      - STT_PROVIDER=${STT_PROVIDER:-sarvam}
     restart: unless-stopped

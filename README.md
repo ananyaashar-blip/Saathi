@@ -21,18 +21,22 @@ Without Docker: `npm install && npm start`.
 
 ## Keys
 
-| Variable | Service | Used for | Without it |
-|---|---|---|---|
-| `WISPR_API_KEY` | [Wispr Flow](https://api-docs.wisprflow.ai) | Speech to text, with language detection and medicine-name vocabulary | Falls back to the browser's speech recognition where available (Chrome) |
-| `SARVAM_API_KEY` | [Sarvam AI](https://docs.sarvam.ai) | Bulbul voices, Mayura translation, Sarvam LLM for visit summaries, setup answers and questions | Uses the browser's built-in voice. Summaries and translation are off, but the **sample visit** still shows the full flow |
+One key runs everything: **`SARVAM_API_KEY`** ([Sarvam AI](https://dashboard.sarvam.ai)). New Sarvam accounts get free credits, which comfortably cover building and demoing.
+
+| Variable | Used for | Without it |
+|---|---|---|
+| `SARVAM_API_KEY` | Listening (Saaras speech-to-text with language detection), Bulbul voices, Mayura translation, and the Sarvam LLM for visit summaries, setup answers and questions | Listening uses the browser's speech recognition (Chrome) and the browser's voice. Summaries and translation are off, but the **sample visit** still shows the full flow |
+| `WISPR_API_KEY` (optional) | [Wispr Flow](https://api-docs.wisprflow.ai) speech-to-text instead of Sarvam. Set `STT_PROVIDER=wispr` to prefer it | Not needed |
+
+**Fallback:** if transcription fails while the app is running (for example, credits run out), Saathi switches to the phone's own speech recognition and keeps going, without losing the visit recording.
 
 Keys stay on the server and are never sent to the browser.
 
 ## How it works
 
-1. **First launch.** Tap the mic and say your name in any language. Wispr Flow detects the language, and Saathi switches to it for everything after that.
+1. **First launch.** Tap the mic and say your name in any language. Sarvam detects the language, and Saathi switches to it for everything after that.
 2. **Casual setup.** Saathi asks seven short questions out loud: what you see the doctor for, meal times, sleep time, a family contact, and trying "Hey Saathi". The mic stays on; you answer, then say "yes" (हाँ) to confirm, or "Say it again".
-3. **Record a visit.** Audio is captured as 16 kHz WAV and sent to Wispr Flow in 40-second chunks, so the transcript appears live.
+3. **Record a visit.** Audio is captured as 16 kHz WAV and sent to Sarvam in 25-second chunks (its limit is 30 seconds per request), so the transcript appears live.
 4. **Summary.** Sarvam's LLM turns the transcript into a plan: complaint, medicines (dose, which meals, before or after food, how many days), tests and the follow-up date. It never invents a dose. Anything unclear is flagged.
 5. **Read back and confirm.** Every item is listed on one screen and read aloud. Fix any item by voice ("only at night"), or type it. Unclear medicines get **no reminder** until confirmed, or are marked "ask the doctor".
 6. **Spoken reminders.** Dose times come from your own meal times (15 minutes after food, 15 before, or 30 minutes before sleep). At the time, a live-activity style reminder speaks: "Lakshmi ji, it's time for your Metformin…". You answer "taken" or "later" by voice or with big buttons. Later snoozes 10 minutes, up to 3 times.
@@ -45,7 +49,7 @@ Everything is stored **on the phone** (localStorage and IndexedDB). There is no 
 
 - **Noise:** silence detection adapts to background noise; the browser's noise suppression and echo cancellation are on.
 - **Didn't catch that:** Saathi asks again kindly. After two misses it offers typing or tapping.
-- **Mixed languages:** Wispr gets the list of expected languages and a dictionary of common Indian medicine names.
+- **Mixed languages:** the speech-to-text gets the expected languages and a list of common Indian medicine names as key terms.
 - **No key or no internet:** clear "key not set" or "offline" messages. Recordings and transcripts are kept even if the summary fails, with a "make the summary again" button.
 
 ## Project layout
@@ -55,18 +59,18 @@ server/
   index.js            Express server and API routes
   assistant.js        Visit summaries, setup answers, corrections, questions (with fallbacks)
   languages.js        Language codes (Wispr ISO 639-1 <-> Sarvam BCP-47)
-  providers/wispr.js  Wispr Flow speech-to-text
-  providers/sarvam.js Sarvam translate, text-to-speech and chat
+  providers/sarvam.js Sarvam speech-to-text, translate, text-to-speech and chat
+  providers/wispr.js  Optional Wispr Flow speech-to-text
 public/
   index.html, styles.css
   js/audio.js         Microphone, silence detection, 16 kHz WAV encoding
-  js/voice.js         Hear (Wispr or browser) and speak (Sarvam or browser)
+  js/voice.js         Hear (Sarvam, Wispr or browser) and speak (Sarvam or browser)
   js/schedule.js      Dose times from meal times; what's due now
   js/i18n.js          Hindi and English text, cached translations, yes/no/later detection
   js/screens/*.js     Onboarding, home, record, confirm, reminder, visits, profile
 test/
   server.test.js      npm test
-  mock-providers.js   Stand-in Wispr/Sarvam server for local end-to-end testing
+  mock-providers.js   Stand-in Sarvam/Wispr server for local end-to-end testing
 ```
 
 ## API

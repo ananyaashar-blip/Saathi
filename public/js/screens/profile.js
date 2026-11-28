@@ -41,7 +41,7 @@ export function profile({ go, services }) {
       </form>
       <div class="card stack">
         <p class="eyebrow">${L(lang, 'Services', 'सेवाएँ')}</p>
-        <p class="small">Wispr Flow (${L(lang, 'listening', 'सुनना')}): <b>${services.transcription ? L(lang, 'ready', 'तैयार') : L(lang, 'key not set', 'key नहीं है')}</b></p>
+        <p class="small">${L(lang, 'Listening', 'सुनना')}: <b>${services.transcription && voice.services.transcription ? esc(services.sttName || 'Sarvam AI') : L(lang, 'Browser speech recognition', 'ब्राउज़र की आवाज़-पहचान')}</b></p>
         <p class="small">Sarvam AI (${L(lang, 'voice, translation, summaries', 'आवाज़, अनुवाद, सारांश')}): <b>${services.language ? L(lang, 'ready', 'तैयार') : L(lang, 'key not set', 'key नहीं है')}</b></p>
         ${'Notification' in window && Notification.permission !== 'granted' ? `<button class="btn ghost small" id="notify" type="button">${L(lang, 'Allow reminder notifications', 'रिमाइंडर नोटिफ़िकेशन चालू करें')}</button>` : ''}
       </div>

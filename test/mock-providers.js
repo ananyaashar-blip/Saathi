@@ -42,6 +42,14 @@ http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
+    if (req.url === '/speech-to-text' && process.env.MOCK_STT_FAIL) return reply(res, { error: { message: 'Insufficient credits', code: 'insufficient_quota' } }, 429);
+    if (req.url === '/speech-to-text') {
+      if (!req.headers['api-subscription-key']) return reply(res, { error: { message: 'no key' } }, 403);
+      if (!String(req.headers['content-type']).includes('multipart/form-data') || !body.includes('saaras')) return reply(res, { error: { message: 'bad form' } }, 400);
+      const [text, lang] = answers[Math.min(n, answers.length - 1)];
+      n++;
+      return reply(res, { request_id: 'x', transcript: n > answers.length ? 'Doctor said take Metformin 500 after breakfast and dinner. Amlodipine at night.' : text, language_code: lang + '-IN', language_probability: 0.9 });
+    }
     const b = body ? JSON.parse(body) : {};
     if (req.url.includes('/dash/api')) {
       if (!req.headers.authorization) return reply(res, { detail: 'no auth' }, 401);

@@ -1,5 +1,6 @@
-// Recording a doctor's visit: audio goes to Wispr Flow in 40-second chunks so the
-// transcript appears live; when it stops, Sarvam AI turns the transcript into a plan.
+// Recording a doctor's visit: audio goes to Sarvam AI (or Wispr Flow) in 25-second chunks
+// so the transcript appears live; when it stops, Sarvam AI turns the transcript into a plan.
+// If transcription fails part-way, it switches to the browser's recogniser and keeps going.
 import { render, esc, $, on, toast, explain, uid, BARS } from '../ui.js';
 import { store, saveAudio } from '../store.js';
 import { voice } from '../voice.js';
@@ -10,7 +11,7 @@ import { todayIso } from '../schedule.js';
 import { demoVisit } from '../demo.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
-const CHUNK_SECONDS = 40;
+const CHUNK_SECONDS = 25; // Sarvam's REST limit is 30 seconds per request
 
 export function record({ go }) {
   const p = store.profile;
@@ -78,7 +79,7 @@ export function record({ go }) {
   async function start() {
     s.error = '';
     if (!voice.services.transcription && !(window.SpeechRecognition || window.webkitSpeechRecognition)) {
-      s.error = L(lang, 'Wispr Flow key not set. Add WISPR_API_KEY to .env, or try the sample visit.', 'Wispr Flow की key नहीं है। .env में WISPR_API_KEY जोड़ें, या नमूना मुलाक़ात चलाएँ।');
+      s.error = L(lang, 'Sarvam AI key not set and this browser can’t listen. Add SARVAM_API_KEY to .env, use Chrome, or try the sample visit.', 'Sarvam AI की key नहीं है और ये ब्राउज़र सुन नहीं सकता। .env में SARVAM_API_KEY जोड़ें, Chrome इस्तेमाल करें, या नमूना मुलाक़ात चलाएँ।');
       return draw();
     }
     try { await voice.openMic(); } catch (err) { s.error = explain(err); return draw(); }
@@ -101,6 +102,7 @@ export function record({ go }) {
   }
 
   function enqueue(pcm) {
+    if (browserRec) return; // already switched to the browser's recogniser; audio is still kept
     const at = stamp(chunkIndex++);
     s.pending++; draw();
     queue = queue.then(async () => {
@@ -109,6 +111,13 @@ export function record({ go }) {
         if (r.text) s.lines.push({ at, text: r.text });
       } catch (err) {
         s.lines.push({ at, text: `[${explain(err)}]`, failed: true });
+        // Keep listening another way rather than losing the rest of the visit.
+        if (!browserRec && voice.browserCanHear && err.code !== 'offline' && s.stage === 'recording') {
+          voice.services.transcription = false;
+          window.dispatchEvent(new Event('saathi-stt-switched'));
+          toast(L(lang, 'Switched to your phone’s own speech recognition.', 'अब फ़ोन की अपनी आवाज़-पहचान से सुन रही हूँ।'));
+          startBrowserRecognition();
+        }
       } finally {
         s.pending--; draw();
       }

@@ -58,7 +58,7 @@ export function explain(err) {
   if (!err) return 'Something went wrong.';
   if (err.code === 'key_not_set') return `${err.service} key not set. Add ${err.envVar} to your .env file and restart.`;
   if (err.code === 'offline') return 'No internet right now. I’ll keep your recording safe.';
-  if (err.code === 'no_stt') return err.message;
+  if (err.code === 'no_stt' || err.code === 'switched_to_browser') return err.message;
   if (err.name === 'NotAllowedError') return 'Please allow the microphone so I can hear you.';
   return err.message || 'Something went wrong.';
 }
