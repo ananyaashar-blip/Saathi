@@ -25,7 +25,7 @@ One key runs everything: **`SARVAM_API_KEY`** ([Sarvam AI](https://dashboard.sar
 
 | Variable | Used for | Without it |
 |---|---|---|
-| `SARVAM_API_KEY` | Listening (Saaras speech-to-text with language detection), Bulbul voices, Mayura translation, and the Sarvam LLM for visit summaries, setup answers and questions | Listening uses the browser's speech recognition (Chrome) and the browser's voice. Summaries and translation are off, but the **sample visit** still shows the full flow |
+| `SARVAM_API_KEY` | Listening (Saaras speech-to-text with language detection), Bulbul voices, Mayura translation, and the Sarvam LLM (`sarvam-105b-conversations`, about 1 second per reply) for visit summaries, setup answers and questions | Listening uses the browser's speech recognition (Chrome) and the browser's voice. Summaries and translation are off, but the **sample visit** still shows the full flow |
 | `WISPR_API_KEY` (optional) | [Wispr Flow](https://api-docs.wisprflow.ai) speech-to-text instead of Sarvam. Set `STT_PROVIDER=wispr` to prefer it | Not needed |
 
 **Fallback:** if transcription fails while the app is running (for example, credits run out), Saathi switches to the phone's own speech recognition and keeps going, without losing the visit recording.

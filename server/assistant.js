@@ -3,6 +3,7 @@
 // Each uses Sarvam's LLM, and each has a plain fallback so the app still works without a key.
 import * as sarvam from './providers/sarvam.js';
 import { languageName } from './languages.js';
+import { MEDICINE_DICTIONARY } from './providers/wispr.js';
 
 const VISIT_SCHEMA = `{
   "complaint": "what the patient came in with, short",
@@ -16,7 +17,7 @@ const VISIT_SCHEMA = `{
       "amount": "e.g. 1 tablet",
       "meals": ["breakfast" | "lunch" | "dinner" | "bedtime"],
       "food": "after" | "before" | "with" | "any",
-      "days": number or null,
+      "days": number of DAYS to take it (one month = 30, two weeks = 14, one week = 7), or null,
       "purpose": "what it is for in plain words, or null",
       "unclear": true if the name, dose or timing was not clearly said, else false
     }
@@ -30,7 +31,12 @@ export async function summarizeVisit({ transcript, today }) {
 You read a transcript of a doctor's visit. It may mix Hindi, Kannada, Tamil, Telugu and English.
 Extract ONLY what the doctor actually said. Never invent a medicine, dose, test or date.
 If a dose, name or timing is uncertain, keep your best reading and set "unclear": true.
+Timing words: "subah"/morning = breakfast, "dopahar"/afternoon = lunch, "raat ko"/at night/"sone se pehle" = bedtime,
+"khane ke baad"/after food/"<meal> ke baad"/"after <meal>" = "after", "khane se pehle"/before food = "before".
+"After breakfast and dinner" means two meals. If a medicine is mentioned more than once, list it ONCE with the most complete details.
 Convert relative dates using today's date. Write values in simple English.
+Medicine names may be transcribed in Devanagari or other Indian scripts; write them in English letters,
+using the exact spelling from this list when one matches: ${MEDICINE_DICTIONARY.join(', ')}.
 Reply with JSON only, matching this shape:
 ${VISIT_SCHEMA}`;
   const user = `Today is ${today}.\n\nTranscript:\n${transcript}`;
@@ -38,9 +44,21 @@ ${VISIT_SCHEMA}`;
   return normalizePlan(plan);
 }
 
+// Keep one entry per medicine: the one with the most detail (dose, then number of meals).
+function dedupeMedicines(meds) {
+  const score = (m) => (m.dose ? 10 : 0) + (Array.isArray(m.meals) ? m.meals.length : 0) + (m.days ? 1 : 0);
+  const byName = new Map();
+  for (const m of meds) {
+    const key = String(m.name || '').toLowerCase().replace(/[^a-z]/g, '');
+    const prev = byName.get(key);
+    if (!prev || score(m) > score(prev)) byName.set(key, m);
+  }
+  return [...byName.values()];
+}
+
 export function normalizePlan(p) {
   const plan = p && typeof p === 'object' ? p : {};
-  const meds = Array.isArray(plan.medicines) ? plan.medicines : [];
+  const meds = dedupeMedicines(Array.isArray(plan.medicines) ? plan.medicines : []);
   return {
     complaint: plan.complaint || null,
     duration: plan.duration || null,
@@ -54,7 +72,8 @@ export function normalizePlan(p) {
       food: ['after', 'before', 'with', 'any'].includes(m.food) ? m.food : 'after',
       days: Number.isFinite(Number(m.days)) && m.days !== null ? Number(m.days) : null,
       purpose: m.purpose || null,
-      unclear: Boolean(m.unclear) || !m.dose
+      // No dose or no timing means no reminder until the patient confirms it.
+      unclear: Boolean(m.unclear) || !m.dose || !(Array.isArray(m.meals) && m.meals.length)
     })),
     tests: (Array.isArray(plan.tests) ? plan.tests : []).map((t) => ({ name: String(t.name || 'Test'), by: t.by || null })),
     follow_up: plan.follow_up || null

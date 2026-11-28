@@ -51,7 +51,8 @@ export function dosesFor(date = todayIso()) {
       if (med.unclear || med.askDoctor) return;              // never remind about something unconfirmed
       const days = med.days || 30;
       if (since >= days) return;
-      (med.meals && med.meals.length ? med.meals : ['breakfast']).forEach((meal) => {
+      if (!med.meals || !med.meals.length) return;          // no timing confirmed: no reminder
+      med.meals.forEach((meal) => {
         const id = `${v.id}:${i}:${meal}`;
         const entry = log[id] || {};
         const time = doseTime(meal, med.food, meals);

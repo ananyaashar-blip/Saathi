@@ -122,18 +122,23 @@ export class Mic {
    * Record continuously (a doctor's visit). Calls onChunk(Int16Array) every chunkMs,
    * and once more with the remainder when stopped. Returns a controller.
    */
-  startSession({ chunkMs = 40000, onChunk }) {
+  startSession({ chunkMs = 25000, minChunkMs = 12000, onChunk }) {
     const all = [];
     let current = [];
     let currentMs = 0;
+    let quietMs = 0;
     let paused = false;
     const frameMs = (4096 / this.ctx.sampleRate) * 1000;
-    const onFrame = (pcm) => {
+    const onFrame = (pcm, rms) => {
       if (paused) return;
       all.push(pcm);
       current.push(pcm);
       currentMs += frameMs;
-      if (currentMs >= chunkMs) {
+      // Cut at a natural pause so a sentence isn't split between two chunks;
+      // never let a chunk pass chunkMs (the speech-to-text limit).
+      const quiet = rms < Math.max(0.018, this.noiseFloor * 2.6);
+      quietMs = quiet ? quietMs + frameMs : 0;
+      if ((currentMs >= minChunkMs && quietMs >= 350) || currentMs >= chunkMs) {
         const chunk = concat(current);
         current = [];
         currentMs = 0;

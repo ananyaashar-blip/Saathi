@@ -4,7 +4,10 @@ import { KeyNotSetError, ProviderError } from './errors.js';
 import { toSarvam } from '../languages.js';
 
 const BASE = process.env.SARVAM_API_URL || 'https://api.sarvam.ai';
-const CHAT_MODEL = process.env.SARVAM_CHAT_MODEL || 'sarvam-105b';
+// sarvam-105b-conversations answers in about a second with no long reasoning step, which suits
+// a voice app. sarvam-105b reasons first; it can be chosen in .env, and gets a bigger token budget.
+const CHAT_MODEL = process.env.SARVAM_CHAT_MODEL || 'sarvam-105b-conversations';
+const REASONING_BUDGET = /conversations/.test(CHAT_MODEL) ? 1 : 3;
 const TTS_MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v3';
 const TTS_SPEAKER = process.env.SARVAM_TTS_SPEAKER || '';
 
@@ -199,7 +202,7 @@ export async function chat({ system, user, maxTokens = 4096, temperature = 0.2 }
       { role: 'user', content: user }
     ],
     temperature,
-    max_tokens: maxTokens
+    max_tokens: maxTokens * REASONING_BUDGET
   });
   const msg = r.choices && r.choices[0] && r.choices[0].message;
   return stripThinking(msg && msg.content);

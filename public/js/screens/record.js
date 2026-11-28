@@ -11,7 +11,7 @@ import { todayIso } from '../schedule.js';
 import { demoVisit } from '../demo.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
-const CHUNK_SECONDS = 25; // Sarvam's REST limit is 30 seconds per request
+const CHUNK_SECONDS = 25; // at most; chunks end at a pause. Sarvam's REST limit is 30 seconds
 
 export function record({ go }) {
   const p = store.profile;
@@ -52,7 +52,7 @@ export function record({ go }) {
         <div class="meter" aria-hidden="true"><i id="meter"></i></div>
         <p class="eyebrow">${L(lang, 'What I’m hearing', 'मैं क्या सुन रही हूँ')} · ${esc(LANGS[lang].name)} + English</p>
         <div class="stack grow" id="lines" style="overflow-y:auto">
-          ${s.lines.length ? s.lines.map((l) => `<div class="transcript-line"><p class="eyebrow">${esc(l.at)}</p><p>${esc(l.text)}</p></div>`).join('') : `<p class="small">${L(lang, `Words appear here every ${CHUNK_SECONDS} seconds or so.`, `हर ${CHUNK_SECONDS} सेकंड में शब्द यहाँ दिखेंगे।`)}</p>`}
+          ${s.lines.length ? s.lines.map((l) => `<div class="transcript-line"><p class="eyebrow">${esc(l.at)}</p><p>${esc(l.text)}</p></div>`).join('') : `<p class="small">${L(lang, `Words appear here after each pause, every 15 to 25 seconds.`, `हर ठहराव के बाद शब्द यहाँ दिखेंगे।`)}</p>`}
           ${s.pending ? `<div class="row small">${BARS} ${L(lang, 'Writing down…', 'लिख रही हूँ…')}</div>` : ''}
         </div>
         <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px">
@@ -84,7 +84,7 @@ export function record({ go }) {
     }
     try { await voice.openMic(); } catch (err) { s.error = explain(err); return draw(); }
     await voice.speak(await tl('recordReady', lang), lang);
-    s.stage = 'recording'; s.secs = 0; s.lines = []; chunkIndex = 0;
+    s.stage = 'recording'; s.secs = 0; s.lines = []; chunkIndex = 0; elapsedSec = 0;
     draw();
     tick = setInterval(() => { if (!s.paused) { s.secs++; const el = $('#clock'); if (el) el.textContent = `${String(Math.floor(s.secs / 60)).padStart(2, '0')}:${String(s.secs % 60).padStart(2, '0')}`; } }, 1000);
     meterTimer = setInterval(() => { const m = $('#meter'); if (m) m.style.width = `${Math.round((s.paused ? 0 : voice.mic.level) * 100)}%`; }, 120);
@@ -96,14 +96,17 @@ export function record({ go }) {
     }
   }
 
-  function stamp(index) {
-    const t = index * CHUNK_SECONDS;
+  let elapsedSec = 0;
+  function stamp(seconds) {
+    const t = Math.round(seconds);
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   }
 
   function enqueue(pcm) {
     if (browserRec) return; // already switched to the browser's recogniser; audio is still kept
-    const at = stamp(chunkIndex++);
+    const at = stamp(elapsedSec);
+    elapsedSec += pcm.length / 16000;
+    chunkIndex++;
     s.pending++; draw();
     queue = queue.then(async () => {
       try {

@@ -66,3 +66,12 @@ test('splits WAV audio longer than Sarvam’s 30-second limit', async () => {
   assert.equal(pieces.length, 3);
   assert.ok(pieces.every((p) => p.readUInt32LE(40) <= rate * 2 * 28));
 });
+
+test('keeps one entry per medicine, the most complete one', () => {
+  const plan = normalizePlan({ medicines: [
+    { name: 'Metformin', dose: '500 mg', meals: ['dinner'] },
+    { name: 'metformin', dose: '500 mg', meals: ['breakfast', 'dinner'] }
+  ] });
+  assert.equal(plan.medicines.length, 1);
+  assert.deepEqual(plan.medicines[0].meals, ['breakfast', 'dinner']);
+});
