@@ -44,5 +44,7 @@ export const api = {
   summarize: (transcript) => post('/api/summarize', { transcript }),
   parse: (kind, text, language) => post('/api/parse', { kind, text, language }),
   fix: (item, kind, correction) => post('/api/fix', { item, kind, correction }),
-  ask: (question, visits, profile, language) => post('/api/ask', { question, visits, profile, language })
+  ask: (question, visits, profile, language) => post('/api/ask', { question, visits, profile, language }),
+  romanize: (texts) => post('/api/romanize', { texts }),
+  localize: (texts, target) => post('/api/localize', { texts, target })
 };

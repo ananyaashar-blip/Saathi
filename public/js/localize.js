@@ -1,0 +1,174 @@
+// Shows every screen in the person's language and script.
+// - For languages other than Hindi and English, English labels are translated (once, then cached).
+// - The script toggle switches any native-script text to everyday Latin letters and back:
+//   "आप कैसे हैं?" <-> "aap kaise hain?".
+// It works on the finished page (a MutationObserver), so every screen gets it without changes.
+import { api } from './api.js';
+import { store } from './store.js';
+import { LANGS } from './i18n.js';
+
+// Indic scripts, Arabic (Urdu, Kashmiri, Sindhi), Ol Chiki (Santali), Meetei Mayek (Manipuri).
+const NATIVE = /[ऀ-෿؀-ۿݐ-ݿ᱐-᱿ꯀ-꯿]/;
+const LATIN_WORD = /[A-Za-z]{2,}/;
+const HAND_WRITTEN = new Set(['hi', 'en']);   // these screens are already written in the language
+
+let lang = 'en';
+let mode = store.script;
+let enabled = false;                          // false when there's no Sarvam key
+const seen = new WeakMap();                   // text node -> { src, out }
+const pending = { tr: new Set(), rom: new Set() };
+let timer = null;
+let root = null;
+
+const cacheKey = (kind) => `__${kind}`;
+const getCache = (kind, text) => store.cachedTranslation(kind === 'rom' ? cacheKey('rom') : lang, text);
+const setCache = (kind, text, out) => store.cacheTranslation(kind === 'rom' ? cacheKey('rom') : lang, text, out);
+
+function skip(node) {
+  const el = node.parentElement;
+  return !el || el.closest('script,style,svg,textarea,[data-keep],[translate="no"]');
+}
+
+// English that is meant to stay English: the small English line under a question, medicine names, etc.
+const KEEP_ENGLISH = '[lang="en"],.en,[data-notr]';
+
+const keepEnglish = (el) => { const k = el && el.closest(KEEP_ENGLISH); return Boolean(k && root && root.contains(k) && k !== root); };
+
+function wantsTranslation(text, noTr) {
+  return !noTr && !HAND_WRITTEN.has(lang) && LATIN_WORD.test(text) && !NATIVE.test(text) && text.trim().length > 1;
+}
+
+// The text a node should show, or null if part of it is still being fetched.
+function render(src, noTr) {
+  let text = src;
+  if (wantsTranslation(text, noTr)) {
+    const tr = getCache('tr', text.trim());
+    if (tr === undefined) { pending.tr.add(text.trim()); return null; }
+    text = text.replace(text.trim(), tr);
+  }
+  if (mode === 'latin' && NATIVE.test(text)) {
+    const rom = getCache('rom', text.trim());
+    if (rom === undefined) { pending.rom.add(text.trim()); return null; }
+    text = text.replace(text.trim(), rom);
+  }
+  return text;
+}
+
+function processNode(node) {
+  if (skip(node)) return;
+  const value = node.nodeValue;
+  if (!value || !value.trim()) return;
+  let rec = seen.get(node);
+  if (!rec || value !== rec.out) rec = { src: value, out: value };   // new text from the app
+  const out = enabled ? render(rec.src, keepEnglish(node.parentElement)) : rec.src;
+  if (out !== null && out !== value) node.nodeValue = out;
+  rec.out = out !== null ? out : value;
+  seen.set(node, rec);
+}
+
+function processAttributes(el) {
+  for (const attr of ['placeholder', 'aria-label']) {
+    if (!el.hasAttribute || !el.hasAttribute(attr)) continue;
+    const key = `data-src-${attr}`;
+    const src = el.getAttribute(key) || el.getAttribute(attr);
+    if (!el.hasAttribute(key)) el.setAttribute(key, src);
+    const out = enabled ? render(src, keepEnglish(el)) : src;
+    if (out !== null && out !== el.getAttribute(attr)) el.setAttribute(attr, out);
+  }
+}
+
+function walk(el) {
+  if (!el) return;
+  if (el.nodeType === Node.TEXT_NODE) return processNode(el);
+  const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let n = tw.currentNode;
+  while (n) {
+    if (n.nodeType === Node.TEXT_NODE) processNode(n);
+    else processAttributes(n);
+    n = tw.nextNode();
+  }
+  if (pending.tr.size || pending.rom.size) schedule();
+}
+
+function schedule() {
+  clearTimeout(timer);
+  timer = setTimeout(fetchPending, 40);
+}
+
+async function fetchPending() {
+  const tr = [...pending.tr]; pending.tr.clear();
+  const rom = [...pending.rom]; pending.rom.clear();
+  try {
+    if (tr.length) {
+      const { texts } = await api.localize(tr, lang);
+      tr.forEach((t, k) => setCache('tr', t, texts[k] || t));
+    }
+    // Translated text may itself need romanizing.
+    if (mode === 'latin') {
+      for (const t of tr) { const out = getCache('tr', t); if (out && NATIVE.test(out) && getCache('rom', out) === undefined) rom.push(out); }
+    }
+    const romList = [...new Set(rom)].filter((t) => getCache('rom', t) === undefined);
+    if (romList.length) {
+      const { texts } = await api.romanize(romList);
+      romList.forEach((t, k) => setCache('rom', t, texts[k] || t));
+    }
+  } catch {
+    // No key or offline: cache the originals so we don't keep asking.
+    tr.forEach((t) => setCache('tr', t, t));
+    rom.forEach((t) => setCache('rom', t, t));
+  }
+  walk(root);
+}
+
+export function setLanguage(code) {
+  if (!code || code === lang) return;
+  lang = code;
+  document.documentElement.lang = code === 'od' ? 'or' : code;
+  updateToggle();
+  walk(root);
+}
+
+export function setScript(m) {
+  mode = m === 'latin' ? 'latin' : 'native';
+  store.setScript(mode);
+  updateToggle();
+  walk(root);
+}
+
+export function setEnabled(on) {
+  enabled = Boolean(on);
+  updateToggle();
+  walk(root);
+}
+
+export function scriptMode() { return mode; }
+
+function updateToggle() {
+  const btn = document.getElementById('script-toggle');
+  if (!btn) return;
+  const l = LANGS[lang];
+  btn.hidden = !enabled || !l || lang === 'en';
+  if (btn.hidden) return;
+  const nativeLabel = btn.querySelector('[data-native]');
+  // First letter of the language's own name (a whole grapheme, so marks stay attached).
+  const seg = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter().segment(l.native)][0].segment : l.native[0];
+  nativeLabel.textContent = seg;
+  btn.setAttribute('aria-pressed', mode === 'latin' ? 'true' : 'false');
+  btn.setAttribute('aria-label', mode === 'latin' ? `Show ${l.name} script` : 'Show Latin letters');
+  btn.dataset.mode = mode;
+}
+
+export function startLocalizer(el) {
+  root = el;
+  const btn = document.getElementById('script-toggle');
+  if (btn) btn.addEventListener('click', () => setScript(mode === 'latin' ? 'native' : 'latin'));
+  new MutationObserver((muts) => {
+    for (const m of muts) {
+      if (m.type === 'characterData') processNode(m.target);
+      else m.addedNodes.forEach((n) => walk(n));
+    }
+    if (pending.tr.size || pending.rom.size) schedule();
+  }).observe(el, { subtree: true, childList: true, characterData: true });
+  updateToggle();
+  walk(el);
+}

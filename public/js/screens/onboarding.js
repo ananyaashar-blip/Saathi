@@ -1,24 +1,30 @@
 // First launch + casual setup.
 // One tap starts listening and the mic stays on: Saathi asks, listens, confirms, moves on.
 // The first sentence tells us the language; everything after is in that language.
-import { render, esc, bigMic, setListening, BARS, explain, toast, $, on } from '../ui.js';
-import { t, tl, LANGS, intentOf, mentionsSaathi, formatTime } from '../i18n.js';
+import { render, esc, bigMic, setListening, BARS, explain, toast, $, on, pickLanguage } from '../ui.js';
+import { t, tl, LANGS, intentAsync, mentionsSaathi, formatTime } from '../i18n.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
+import { setLanguage } from '../localize.js';
 import { voice } from '../voice.js';
 import { DEFAULT_MEALS } from '../schedule.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 
+// General questions first; follow-ups are only asked for what the answer left out.
 const QUESTIONS = [
-  { kind: 'conditions', key: 'q_conditions', label: ['Visits the doctor for', 'डॉक्टर के पास'] },
-  { kind: 'breakfast', key: 'q_breakfast', label: ['Breakfast', 'नाश्ता'] },
-  { kind: 'lunch', key: 'q_lunch', label: ['Lunch', 'दोपहर का खाना'] },
-  { kind: 'dinner', key: 'q_dinner', label: ['Dinner', 'रात का खाना'] },
-  { kind: 'sleep', key: 'q_sleep', label: ['Sleep', 'सोने का समय'] },
-  { kind: 'caregiver', key: 'q_caregiver', label: ['Family contact', 'परिवार में'] },
+  { kind: 'conditions', key: 'q_conditions', label: ['Sees the doctor for', 'डॉक्टर के पास'] },
+  { kind: 'meals', key: 'q_meals', label: ['Meals', 'खाने का समय'] },
+  { kind: 'sleep', key: 'q_sleep', label: ['Bedtime', 'सोने का समय'] },
+  { kind: 'carer', key: 'q_carer', label: ['Takes care of you', 'देखभाल करते हैं'] },
   { kind: 'wake', key: 'q_wake', label: ['Wake word', 'बुलाने का शब्द'] }
 ];
+const FOLLOW_UP = {
+  breakfast: { kind: 'breakfast', key: 'q_breakfast', parent: 'meals' },
+  lunch: { kind: 'lunch', key: 'q_lunch', parent: 'meals' },
+  dinner: { kind: 'dinner', key: 'q_dinner', parent: 'meals' }
+};
+const MEAL_LABEL = { breakfast: ['Breakfast', 'नाश्ता'], lunch: ['Lunch', 'दोपहर'], dinner: ['Dinner', 'रात'] };
 
 export function onboarding({ go, startAt = 'hello' }) {
   const s = {
@@ -29,6 +35,7 @@ export function onboarding({ go, startAt = 'hello' }) {
     name: (store.profile && store.profile.name) || '',
     detectedText: '',
     i: 0,
+    queue: QUESTIONS.slice(),   // grows when an answer needs a follow-up
     answer: null,
     answers: {},
     tries: 0,
@@ -44,6 +51,7 @@ export function onboarding({ go, startAt = 'hello' }) {
   function draw() {
     if (!alive) return;
     const lang = s.lang;
+    if (s.stage !== 'hello' || s.detectedText || s.fixedLang) setLanguage(lang);
     const hindiUi = s.stage !== 'hello' && lang === 'hi';
     const listening = s.on && s.stage !== 'done';
     let top = '', title = '', sub = '', en = '';
@@ -58,11 +66,13 @@ export function onboarding({ go, startAt = 'hello' }) {
         if (lang !== 'en') en = `So lovely to meet you, ${s.name} ji. I’ll talk with you in ${LANGS[lang].name} from now on.`;
       }
     } else if (s.stage === 'q') {
-      const dots = QUESTIONS.map((_, k) => `<i class="${k < s.i ? 'done' : k === s.i ? 'now' : ''}"></i>`).join('');
-      top = `<div class="row between" style="width:100%"><div class="dots" aria-label="Question ${s.i + 1} of ${QUESTIONS.length}">${dots}</div>
+      const cur = s.queue[s.i];
+      const main = QUESTIONS.findIndex((q) => q.kind === (cur.parent || cur.kind));
+      const dots = QUESTIONS.map((_, k) => `<i class="${k < main ? 'done' : k === main ? 'now' : ''}"></i>`).join('');
+      top = `<div class="row between" style="width:100%"><div class="dots" aria-label="Question ${main + 1} of ${QUESTIONS.length}">${dots}</div>
         <button class="link" id="skip">${L(lang, 'Skip for now', 'अभी छोड़ें')}</button></div>`;
-      title = s.question || t(QUESTIONS[s.i].key, lang);
-      if (lang !== 'en') en = t(QUESTIONS[s.i].key, 'en');
+      title = s.question || t(s.queue[s.i].key, lang);
+      if (lang !== 'en') en = t(s.queue[s.i].key, 'en');
     } else {
       title = L(lang, `All set, ${s.name} ji!`, `सब तैयार है, ${s.name} जी!`);
       sub = L(lang, 'Here’s what I’ll remember. You can change any of it later, just by telling me.', 'मैं ये सब याद रखूँगी। कभी भी बस बोलकर बदल सकते हैं।');
@@ -94,11 +104,10 @@ export function onboarding({ go, startAt = 'hello' }) {
          <button class="btn primary" type="submit">OK</button></form>` : '';
 
     const chips = s.stage === 'hello' && !s.detectedText
-      ? `<p class="small">Or choose your language</p><div class="row" style="flex-wrap:wrap;justify-content:center;gap:8px">${Object.entries(LANGS)
-          .map(([code, l]) => `<button class="btn small ghost" data-lang="${code}" lang="${code}">${esc(l.native)}</button>`).join('')}</div>` : '';
+      ? `<button class="link" id="pick">Or choose your language · 22 Indian languages</button>` : '';
 
     const summary = s.stage === 'done'
-      ? `<div class="card teal" style="text-align:left">${QUESTIONS.map((q) => `<div class="list-row" style="border-color:#5E9DB3"><span class="grow">${esc(L(lang, q.label[0], q.label[1]))}</span><b>${esc(s.answers[q.kind] ? s.answers[q.kind].saved : L(lang, 'Skipped', 'छोड़ा गया'))}</b></div>`).join('')}</div>` : '';
+      ? `<div class="card summary">${summaryRows().map(([k, v]) => `<div class="list-row"><span class="grow muted">${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : '';
 
     render(`
       <div class="center stack" style="flex:1">
@@ -133,7 +142,7 @@ export function onboarding({ go, startAt = 'hello' }) {
     on(root, '#again', 'click', () => decide('again'));
     on(root, '#yes', 'click', () => decide('yes'));
     on(root, '#finish', 'click', finish);
-    on(root, '[data-lang]', 'click', (e) => { s.lang = e.currentTarget.dataset.lang; s.fixedLang = true; toast(`${LANGS[s.lang].name} chosen. Now tell me your name.`); start(); });
+    on(root, '#pick', 'click', () => pickLanguage((code) => { s.lang = code; s.fixedLang = true; toast(`${LANGS[code].name} chosen. Now tell me your name.`); start(); }));
     const form = $('#typeform');
     if (form) form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -186,7 +195,8 @@ export function onboarding({ go, startAt = 'hello' }) {
   async function helloLoop() {
     while (alive && s.on && s.stage === 'hello') {
       s.phase = 'listen'; draw();
-      const langs = s.fixedLang ? [s.lang, 'en'] : ['hi', 'kn', 'ta', 'te', 'en'];
+      // No language hint: Sarvam detects any of the 22.
+      const langs = s.fixedLang ? [s.lang, 'en'] : ['unknown'];
       let r = await hear(langs);
       if (decision === 'typed') { r = { text: s.typed, language: s.lang }; decision = null; }
       if (decision === 'pause' || !s.on) return;
@@ -212,8 +222,8 @@ export function onboarding({ go, startAt = 'hello' }) {
 
   // ---- Step 2: the setup questions ------------------------------------------------
   async function questionLoop() {
-    while (alive && s.on && s.stage === 'q' && s.i < QUESTIONS.length) {
-      const q = QUESTIONS[s.i];
+    while (alive && s.on && s.stage === 'q' && s.i < s.queue.length) {
+      const q = s.queue[s.i];
       decision = null;
       if (!s.answer) {
         s.question = await tl(q.key, s.lang);
@@ -238,7 +248,7 @@ export function onboarding({ go, startAt = 'hello' }) {
       }
 
       if (s.answer) {
-        const intent = intentOf(r.text);
+        const intent = await intentAsync(r.text, s.lang);
         if (intent === 'yes') { handle('yes', q); continue; }
         if (intent === 'no') { s.answer = null; continue; }
       }
@@ -249,7 +259,7 @@ export function onboarding({ go, startAt = 'hello' }) {
       draw();
       await say(`${s.answer.saved}. ${await tl('isThatRight', s.lang)}`);
     }
-    if (alive && s.stage === 'q' && s.i >= QUESTIONS.length) {
+    if (alive && s.stage === 'q' && s.i >= s.queue.length) {
       s.stage = 'done'; s.on = false; draw();
       saveProfile();
       await voice.speak(await tl('setupDone', s.lang, { name: s.name }), s.lang);
@@ -260,7 +270,15 @@ export function onboarding({ go, startAt = 'hello' }) {
   function handle(d, q) {
     decision = null;
     if (d === 'pause') return false;
-    if (d === 'yes' && s.answer) { s.answers[q.kind] = s.answer; s.answer = null; s.i++; s.tries = 0; return true; }
+    if (d === 'yes' && s.answer) {
+      s.answers[q.kind] = s.answer;
+      if (q.kind === 'meals') {
+        // Only ask about the meals they didn't mention.
+        const missing = ['breakfast', 'lunch', 'dinner'].filter((m) => !(s.answer.value && s.answer.value[m]));
+        s.queue.splice(s.i + 1, 0, ...missing.map((m) => FOLLOW_UP[m]));
+      }
+      s.answer = null; s.i++; s.tries = 0; return true;
+    }
     if (d === 'again') { s.answer = null; return true; }
     if (d === 'skip') { s.answer = null; s.i++; s.tries = 0; return true; }
     return true;
@@ -272,6 +290,12 @@ export function onboarding({ go, startAt = 'hello' }) {
       return { text, value: ok, saved: ok ? await tl('wakeHeard', s.lang) : L(s.lang, 'Try saying “Hey Saathi”', '“हे साथी” कहकर देखिए') };
     }
     const r = await api.parse(q.kind, text, s.lang).catch(() => ({ value: null }));
+    if (q.kind === 'meals') {
+      const v = r.value && typeof r.value === 'object' ? r.value : {};
+      const parts = ['breakfast', 'lunch', 'dinner'].filter((m) => /^\d{2}:\d{2}$/.test(v[m] || ''))
+        .map((m) => `${L(s.lang, MEAL_LABEL[m][0], MEAL_LABEL[m][1])} ${formatTime(v[m], s.lang)}`);
+      return { text, value: v, saved: parts.length ? parts.join(' · ') : (r.display || text) };
+    }
     let saved = r.display || r.value || text;
     if (['breakfast', 'lunch', 'dinner', 'sleep'].includes(q.kind) && r.value) saved = formatTime(r.value, s.lang);
     return { text, value: r.value || text, saved };
@@ -280,17 +304,34 @@ export function onboarding({ go, startAt = 'hello' }) {
   function saveProfile() {
     const a = s.answers;
     const meals = { ...DEFAULT_MEALS };
+    const said = (a.meals && a.meals.value) || {};
+    for (const k of ['breakfast', 'lunch', 'dinner']) if (/^\d{2}:\d{2}$/.test(said[k] || '')) meals[k] = said[k];
     for (const k of ['breakfast', 'lunch', 'dinner', 'sleep']) if (a[k] && /^\d{2}:\d{2}$/.test(a[k].value)) meals[k] = a[k].value;
     store.setProfile({
       name: s.name,
       lang: s.lang,
       conditions: a.conditions ? a.conditions.value : '',
       meals,
-      caregiver: a.caregiver ? a.caregiver.value : '',
+      caregiver: a.carer ? a.carer.value : '',
       wakeWord: 'Hey Saathi',
       pace: 0.9,
       createdAt: new Date().toISOString()
     });
+  }
+
+  function summaryRows() {
+    const lang = s.lang;
+    const a = s.answers;
+    const skipped = L(lang, 'Skipped', 'छोड़ा गया');
+    const meals = { ...DEFAULT_MEALS, ...Object.fromEntries(Object.entries((a.meals && a.meals.value) || {}).filter(([, v]) => v)) };
+    for (const m of ['breakfast', 'lunch', 'dinner']) if (a[m] && /^\d{2}:\d{2}$/.test(a[m].value)) meals[m] = a[m].value;
+    return [
+      [L(lang, 'Sees the doctor for', 'डॉक्टर के पास'), a.conditions ? a.conditions.saved : skipped],
+      [L(lang, 'Meals', 'खाने का समय'), ['breakfast', 'lunch', 'dinner'].map((m) => formatTime(meals[m], lang)).join(' · ')],
+      [L(lang, 'Bedtime', 'सोने का समय'), a.sleep ? a.sleep.saved : formatTime(DEFAULT_MEALS.sleep, lang)],
+      [L(lang, 'Takes care of you', 'देखभाल करते हैं'), a.carer ? a.carer.saved : skipped],
+      [L(lang, 'Wake word', 'बुलाने का शब्द'), 'Hey Saathi']
+    ];
   }
 
   function finish() {

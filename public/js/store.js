@@ -7,7 +7,8 @@ const DEFAULT = {
   profile: null,          // set after onboarding
   visits: [],             // newest first
   doseLog: {},            // { 'YYYY-MM-DD': { doseId: { status: 'taken'|'snoozed'|'missed', at, snoozes, until } } }
-  translations: {}        // cache: lang -> { english text -> translated }
+  translations: {},       // cache: lang -> { english text -> translated }
+  ui: { script: 'native' } // 'native' or 'latin' letters for the person's language
 };
 
 let state = load();
@@ -45,6 +46,9 @@ export const store = {
     state.translations[lang] = { ...(state.translations[lang] || {}), [text]: out };
     save();
   },
+
+  get script() { return (state.ui && state.ui.script) || 'native'; },
+  setScript(mode) { state.ui = { ...(state.ui || {}), script: mode }; save(); },
 
   reset() { state = structuredClone(DEFAULT); save(); idbClear(); }
 };

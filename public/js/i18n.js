@@ -4,24 +4,46 @@
 import { api } from './api.js';
 import { store } from './store.js';
 
+// The 22 scheduled languages of India, plus English (codes match the server's).
 export const LANGS = {
-  hi: { name: 'Hindi', native: 'हिंदी', bcp: 'hi-IN' },
-  kn: { name: 'Kannada', native: 'ಕನ್ನಡ', bcp: 'kn-IN' },
-  ta: { name: 'Tamil', native: 'தமிழ்', bcp: 'ta-IN' },
-  te: { name: 'Telugu', native: 'తెలుగు', bcp: 'te-IN' },
-  en: { name: 'English', native: 'English', bcp: 'en-IN' }
+  hi: { name: 'Hindi', native: 'हिंदी' },
+  bn: { name: 'Bengali', native: 'বাংলা' },
+  mr: { name: 'Marathi', native: 'मराठी' },
+  te: { name: 'Telugu', native: 'తెలుగు' },
+  ta: { name: 'Tamil', native: 'தமிழ்' },
+  gu: { name: 'Gujarati', native: 'ગુજરાતી' },
+  ur: { name: 'Urdu', native: 'اردو', rtl: true },
+  kn: { name: 'Kannada', native: 'ಕನ್ನಡ' },
+  od: { name: 'Odia', native: 'ଓଡ଼ିଆ', bcp: 'or-IN' },
+  ml: { name: 'Malayalam', native: 'മലയാളം' },
+  pa: { name: 'Punjabi', native: 'ਪੰਜਾਬੀ' },
+  as: { name: 'Assamese', native: 'অসমীয়া' },
+  mai: { name: 'Maithili', native: 'मैथिली' },
+  sat: { name: 'Santali', native: 'ᱥᱟᱱᱛᱟᱲᱤ' },
+  ks: { name: 'Kashmiri', native: 'کٲشُر', rtl: true },
+  ne: { name: 'Nepali', native: 'नेपाली' },
+  sd: { name: 'Sindhi', native: 'سنڌي', rtl: true },
+  kok: { name: 'Konkani', native: 'कोंकणी' },
+  doi: { name: 'Dogri', native: 'डोगरी' },
+  mni: { name: 'Manipuri', native: 'ꯃꯩꯇꯩꯂꯣꯟ' },
+  brx: { name: 'Bodo', native: 'बड़ो' },
+  sa: { name: 'Sanskrit', native: 'संस्कृतम्' },
+  en: { name: 'English', native: 'English' }
 };
+for (const [code, l] of Object.entries(LANGS)) l.bcp = l.bcp || `${code}-IN`;
+export const LANG_CODES = Object.keys(LANGS);
 
 // {name} style placeholders are filled by fill().
 const S = {
   greetDetected: { en: 'Namaste, {name} ji! So lovely to meet you. I’ll talk with you in {lang} from now on.', hi: 'नमस्ते, {name} जी! आपसे मिलकर बहुत अच्छा लगा। अब से मैं आपसे हिंदी में बात करूँगी।' },
   setupIntro: { en: 'Let’s set a few things up together. It only takes a minute.', hi: 'चलिए, कुछ बातें साथ में सेट कर लेते हैं। बस एक मिनट लगेगा।' },
-  q_conditions: { en: 'Is there anything you see the doctor for regularly?', hi: 'क्या आप किसी बीमारी के लिए नियमित रूप से डॉक्टर के पास जाते हैं?' },
-  q_breakfast: { en: 'What time do you usually have breakfast?', hi: 'आप आमतौर पर नाश्ता कितने बजे करते हैं?' },
-  q_lunch: { en: 'Lovely. And lunch?', hi: 'बहुत बढ़िया। और दोपहर का खाना?' },
-  q_dinner: { en: 'And dinner, usually?', hi: 'और रात का खाना, आमतौर पर?' },
-  q_sleep: { en: 'What time do you like to go to sleep?', hi: 'आप कितने बजे सोना पसंद करते हैं?' },
-  q_caregiver: { en: 'If you ever miss a medicine, is there someone in the family I can let know?', hi: 'अगर कभी कोई दवा छूट जाए, तो क्या परिवार में किसी को बता दूँ?' },
+  q_conditions: { en: 'Do you have any conditions you see the doctor for?', hi: 'क्या आपको कोई ऐसी बीमारी है जिसके लिए आप डॉक्टर के पास जाते हैं?' },
+  q_meals: { en: 'When do you usually eat your meals?', hi: 'आप आमतौर पर खाना कब-कब खाते हैं?' },
+  q_breakfast: { en: 'And what time do you usually have breakfast?', hi: 'और नाश्ता आमतौर पर कितने बजे करते हैं?' },
+  q_lunch: { en: 'And lunch, around what time?', hi: 'और दोपहर का खाना, लगभग कितने बजे?' },
+  q_dinner: { en: 'And dinner, around what time?', hi: 'और रात का खाना, लगभग कितने बजे?' },
+  q_sleep: { en: 'What time do you usually go to bed?', hi: 'आप आमतौर पर कितने बजे सोने जाते हैं?' },
+  q_carer: { en: 'Who usually takes care of you?', hi: 'आपकी देखभाल आमतौर पर कौन करता है?' },
   q_wake: { en: 'Last one! When you need me, just say “Hey Saathi”. Shall we try it now?', hi: 'आख़िरी सवाल! जब भी मेरी ज़रूरत हो, बस “हे साथी” कहिए। एक बार कहकर देखें?' },
   isThatRight: { en: 'Is that right?', hi: 'क्या ये सही है?' },
   setupDone: { en: 'All set, {name} ji! I’ll remember all of this. You can change any of it later, just by telling me.', hi: 'सब तैयार है, {name} जी! मैं ये सब याद रखूँगी। कभी भी बस बोलकर बदल सकते हैं।' },
@@ -97,6 +119,17 @@ export function mentionsSaathi(text) {
   return /saathi|sathi|साथी|ಸಾಥಿ|சாத்தி|సాథీ/i.test(String(text || ''));
 }
 
+// Short yes/no/later replies in the 22 languages that the patterns above don't cover:
+// ask the language model (only when the local check is unsure).
+export async function intentAsync(text, lang) {
+  const local = intentOf(text);
+  if (local !== 'other' || ['hi', 'en'].includes(lang)) return local;
+  try {
+    const r = await api.parse('yesno', text, lang);
+    return r.value === 'yes' ? 'yes' : r.value === 'no' ? 'no' : 'other';
+  } catch { return 'other'; }
+}
+
 export function formatTime(hhmm, lang = 'en') {
   if (!hhmm) return '';
   const [h, m] = hhmm.split(':').map(Number);
@@ -112,5 +145,5 @@ export function formatTime(hhmm, lang = 'en') {
 export function formatDate(iso, lang = 'en', opts = { weekday: 'short', day: 'numeric', month: 'short' }) {
   if (!iso) return '';
   const d = new Date(iso + (iso.length === 10 ? 'T00:00:00' : ''));
-  try { return d.toLocaleDateString(LANGS[lang] ? LANGS[lang].bcp : 'en-IN', opts); } catch { return iso; }
+  try { return d.toLocaleDateString(LANGS[lang] && lang !== 'sat' && lang !== 'mni' ? LANGS[lang].bcp : 'en-IN', opts); } catch { return iso; }
 }

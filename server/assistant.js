@@ -108,9 +108,26 @@ export function guessTime(text, kind) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+// Plain fallback for "when do you eat": times in the order breakfast, lunch, dinner.
+export function guessMeals(text) {
+  const s = String(text || '');
+  const parts = s.split(/,|और|aur|and|then|फिर|।|\./i).map((x) => x.trim()).filter(Boolean);
+  const kinds = ['breakfast', 'lunch', 'dinner'];
+  const out = { breakfast: null, lunch: null, dinner: null };
+  let k = 0;
+  for (const part of parts) {
+    if (k >= kinds.length) break;
+    const named = kinds.find((m) => new RegExp({ breakfast: 'breakfast|nashta|नाश्ता|नाश्ते|subah|सुबह', lunch: 'lunch|dopahar|दोपहर|लंच', dinner: 'dinner|raat|रात|शाम' }[m], 'i').test(part));
+    const t = guessTime(part, named || kinds[k]);
+    if (t) { out[named || kinds[k]] = t; k = Math.max(k, kinds.indexOf(named || kinds[k]) + 1); }
+  }
+  return out;
+}
+
 export async function parseAnswer({ kind, text, language }) {
   const fallback = () => {
     if (['breakfast', 'lunch', 'dinner', 'sleep'].includes(kind)) return { value: guessTime(text, kind), display: null, fallback: true };
+    if (kind === 'meals') return { value: guessMeals(text), display: null, fallback: true };
     if (kind === 'name') {
       const skip = /^(is|hai|है|हूँ|hoon|my|mera|मेरा|name|naam|नाम|i|am|i'm)$/i;
       const words = String(text).replace(/[।.!,?"“”]/g, ' ').trim().split(/\s+/).filter(Boolean);
@@ -131,6 +148,8 @@ export async function parseAnswer({ kind, text, language }) {
     lunch: 'The person was asked when they usually have lunch. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
     dinner: 'The person was asked when they usually have dinner. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
     sleep: 'The person was asked when they usually go to sleep. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
+    meals: 'The person was asked when they usually eat their meals. Return {"value": {"breakfast": "HH:MM" or null, "lunch": "HH:MM" or null, "dinner": "HH:MM" or null}, "display": "<the times said naturally in the person\'s language>"}. Use 24-hour time. Use null for any meal they did not mention; never guess a meal they did not say.',
+    carer: 'The person was asked who usually takes care of them. Return {"value": "<name and relation in English, e.g. Ravi (son)>, or \'Myself\' if they look after themselves", "display": "<same in the person\'s language>"}.',
     caregiver: 'The person was asked who in the family to tell if they miss a medicine. Return {"value": "<name and relation in English, e.g. Ravi (son)>", "display": "<same in the person\'s language>"}. If they said no one, value is null.',
     yesno: 'Did the person agree (yes / that is right) or disagree? Return {"value": "yes" | "no" | "unclear"}.'
   }[kind] || 'Return {"value": "<the answer, short>"}.';

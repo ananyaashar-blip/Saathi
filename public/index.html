@@ -3,15 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F6ECF8">
+<meta name="theme-color" content="#F7F0F9">
 <title>Saathi · your voice companion for doctor visits</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400..700&family=Nunito+Sans:wght@400;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600&family=Noto+Sans+Gurmukhi:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&family=Noto+Sans+Oriya:wght@400;500;600&family=Noto+Sans+Tamil:wght@400;500;600&family=Noto+Sans+Telugu:wght@400;500;600&family=Noto+Sans+Kannada:wght@400;500;600&family=Noto+Sans+Malayalam:wght@400;500;600&family=Noto+Sans+Ol+Chiki:wght@400;500;600&family=Noto+Sans+Meetei+Mayek:wght@400;500;600&family=Noto+Naskh+Arabic:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div id="app" class="phone">
   <div id="banner" class="banner" hidden></div>
+  <button id="script-toggle" class="script-toggle" type="button" data-keep hidden aria-pressed="false" title="Switch between the language's own script and Latin letters">
+    <span data-native>अ</span><span data-latin>Aa</span>
+  </button>
   <main id="screen" aria-live="polite"></main>
   <nav id="nav" class="nav" aria-label="Main" hidden>
     <a href="#/home" data-tab="home">

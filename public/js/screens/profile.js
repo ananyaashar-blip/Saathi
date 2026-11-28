@@ -5,6 +5,7 @@ import { voice } from '../voice.js';
 import { api } from '../api.js';
 import { LANGS, formatTime } from '../i18n.js';
 import { DEFAULT_MEALS } from '../schedule.js';
+import { setLanguage } from '../localize.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 
@@ -33,10 +34,10 @@ export function profile({ go, services }) {
       <div class="card" style="background:var(--mint);border-color:var(--mint)"><p class="small" style="color:var(--navy)">${listening ? L(lang, 'Listening… e.g. “I have lunch at 2 now.”', 'सुन रही हूँ… जैसे “अब मैं दो बजे खाना खाती हूँ।”') : L(lang, 'You can change anything just by telling me, like “I have lunch at 2 now.”', 'आप बस बोलकर कुछ भी बदल सकते हैं, जैसे “अब मैं दो बजे खाना खाती हूँ।”')}</p></div>
       <form class="card" id="pform">
         ${field('name', L(lang, 'Name', 'नाम'), `<input id="name" value="${esc(p.name || '')}">`)}
-        ${field('lang', L(lang, 'Language', 'भाषा'), `<select id="lang">${Object.entries(LANGS).map(([c, l]) => `<option value="${c}" ${c === lang ? 'selected' : ''}>${esc(l.native)} · ${esc(l.name)}</option>`).join('')}</select>`)}
-        ${['breakfast', 'lunch', 'dinner', 'sleep'].map((k) => field(k, { breakfast: L(lang, 'Breakfast', 'नाश्ता'), lunch: L(lang, 'Lunch', 'दोपहर का खाना'), dinner: L(lang, 'Dinner', 'रात का खाना'), sleep: L(lang, 'Sleep', 'सोने का समय') }[k], `<input type="time" id="${k}" value="${esc(meals[k])}">`)).join('')}
-        ${field('conditions', L(lang, 'Visits the doctor for', 'डॉक्टर के पास किस लिए'), `<input id="conditions" value="${esc(p.conditions || '')}">`)}
-        ${field('caregiver', L(lang, 'Family contact', 'परिवार में'), `<input id="caregiver" value="${esc(p.caregiver || '')}">`)}
+        ${field('lang', L(lang, 'Language', 'भाषा'), `<select id="lang" data-keep>${Object.entries(LANGS).map(([c, l]) => `<option value="${c}" ${c === lang ? 'selected' : ''}>${esc(l.native)} · ${esc(l.name)}</option>`).join('')}</select>`)}
+        ${['breakfast', 'lunch', 'dinner', 'sleep'].map((k) => field(k, { breakfast: L(lang, 'Breakfast', 'नाश्ता'), lunch: L(lang, 'Lunch', 'दोपहर का खाना'), dinner: L(lang, 'Dinner', 'रात का खाना'), sleep: L(lang, 'Bedtime', 'सोने का समय') }[k], `<input type="time" id="${k}" value="${esc(meals[k])}">`)).join('')}
+        ${field('conditions', L(lang, 'Sees the doctor for', 'डॉक्टर के पास किस लिए'), `<input id="conditions" value="${esc(p.conditions || '')}">`)}
+        ${field('caregiver', L(lang, 'Who takes care of you', 'देखभाल कौन करता है'), `<input id="caregiver" value="${esc(p.caregiver || '')}">`)}
         ${field('pace', L(lang, 'Speaking speed', 'बोलने की रफ़्तार'), `<select id="pace">${[[0.75, L(lang, 'Slow', 'धीरे')], [0.9, L(lang, 'Gentle', 'आराम से')], [1.1, L(lang, 'Normal', 'सामान्य')]].map(([v, n]) => `<option value="${v}" ${Number(p.pace || 0.9) === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
       </form>
       <div class="card stack">
@@ -63,6 +64,7 @@ export function profile({ go, services }) {
     for (const k of ['breakfast', 'lunch', 'dinner', 'sleep']) meals[k] = val(k) || DEFAULT_MEALS[k];
     store.setProfile({ name: val('name').trim(), lang: val('lang'), meals, conditions: val('conditions'), caregiver: val('caregiver'), pace: Number(val('pace')) });
     voice.pace = Number(val('pace'));
+    setLanguage(store.profile.lang);
     toast(L(store.profile.lang, 'Saved.', 'सेव हो गया।'));
     draw();
   }

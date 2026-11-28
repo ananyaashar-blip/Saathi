@@ -95,6 +95,32 @@ app.post('/api/summarize', route(async (b) => {
 // Setup answer -> value. Body: { kind, text, language }
 app.post('/api/parse', route(async (b) => parseAnswer({ kind: b.kind, text: b.text || '', language: b.language || 'hi' })));
 
+// Screen text helpers, cached in memory so each string is only sent once.
+const cache = new Map();
+async function cachedBatch(kind, target, texts, fn) {
+  const list = (Array.isArray(texts) ? texts : []).map((t) => String(t)).slice(0, 200);
+  const missing = [...new Set(list.filter((t) => !cache.has(`${kind}|${target}|${t}`)))];
+  if (missing.length) {
+    const done = await fn(missing);
+    missing.forEach((t, k) => cache.set(`${kind}|${target}|${t}`, done[k] || t));
+  }
+  return list.map((t) => cache.get(`${kind}|${target}|${t}`) || t);
+}
+
+// Native script -> everyday Latin letters. Body: { texts: [...] }
+app.post('/api/romanize', route(async (b) => {
+  if (!sarvam.isConfigured()) throw new KeyNotSetError('Sarvam AI', 'SARVAM_API_KEY');
+  return { texts: await cachedBatch('rom', 'latn', b.texts, (m) => sarvam.romanize(m)) };
+}));
+
+// English screen labels -> the person's language. Body: { texts: [...], target }
+app.post('/api/localize', route(async (b) => {
+  if (!sarvam.isConfigured()) throw new KeyNotSetError('Sarvam AI', 'SARVAM_API_KEY');
+  const target = toIso(b.target || 'hi');
+  if (target === 'en') return { texts: b.texts || [] };
+  return { texts: await cachedBatch('tr', target, b.texts, (m) => sarvam.translateBatch(m, target)) };
+}));
+
 // Spoken correction on one plan item. Body: { item, kind, correction }
 app.post('/api/fix', route(async (b) => {
   if (!sarvam.isConfigured()) throw new KeyNotSetError('Sarvam AI', 'SARVAM_API_KEY');

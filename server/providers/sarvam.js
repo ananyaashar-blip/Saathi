@@ -1,7 +1,8 @@
 // Sarvam AI: translation (Mayura / Sarvam-Translate), text-to-speech (Bulbul) and chat (Sarvam LLM).
 // Docs: https://docs.sarvam.ai
 import { KeyNotSetError, ProviderError } from './errors.js';
-import { toSarvam } from '../languages.js';
+import { toSarvam, lang as langInfo, MAYURA, languageName } from '../languages.js';
+import { olChikiToDevanagari } from '../olchiki.js';
 
 const BASE = process.env.SARVAM_API_URL || 'https://api.sarvam.ai';
 // sarvam-105b-conversations answers in about a second with no long reasoning step, which suits
@@ -129,7 +130,7 @@ export async function transcribe({ audio, languages, keyterms = [] }) {
   if (!audio || typeof audio !== 'string') throw new ProviderError('Sarvam AI', 400, 'No audio was sent');
   const wav = Buffer.from(audio, 'base64');
   const langs = Array.isArray(languages) ? languages.filter(Boolean) : [];
-  const languageCode = langs.length === 1 ? toSarvam(langs[0]) : 'unknown';
+  const languageCode = langs.length === 1 && langInfo(langs[0]) ? toSarvam(langs[0]) : 'unknown';
   const texts = [];
   let detected = null;
   for (const piece of splitWav(wav)) {
@@ -141,33 +142,93 @@ export async function transcribe({ audio, languages, keyterms = [] }) {
 }
 
 export async function translate({ text, source = 'auto', target, mode = 'modern-colloquial' }) {
+  const tgtInfo = langInfo(target) || langInfo('hi');
+  const tgt = tgtInfo.sarvam;
   const src = source === 'auto' ? 'auto' : toSarvam(source);
-  const tgt = toSarvam(target);
   if (src === tgt) return { text, source: src };
-  const pieces = splitText(text, 900);
+  // Mayura speaks everyday, code-mixed language but covers 11 languages;
+  // Sarvam-Translate covers all 22 (formal style, needs a known source language).
+  const srcCode = src === 'auto' ? null : src.slice(0, -3);
+  const useMayura = MAYURA.has(tgtInfo.code) && (!srcCode || MAYURA.has(srcCode));
+  const pieces = splitText(text, useMayura ? 900 : 1800);
   const out = [];
   let detected = src;
   for (const piece of pieces) {
-    const r = await call('/translate', {
-      input: piece,
-      source_language_code: src,
-      target_language_code: tgt,
-      model: 'mayura:v1',
-      mode
-    });
+    const body = useMayura
+      ? { input: piece, source_language_code: src, target_language_code: tgt, model: 'mayura:v1', mode }
+      : { input: piece, source_language_code: src === 'auto' ? 'en-IN' : src, target_language_code: tgt, model: 'sarvam-translate:v1' };
+    const r = await call('/translate', body);
     out.push(r.translated_text || '');
     if (r.source_language_code) detected = r.source_language_code;
   }
   return { text: out.join(' '), source: detected };
 }
 
+// Rewrite text into another script without translating (used so a borrowed voice can read it).
+export async function toScript(text, script, language) {
+  const reply = await chat({
+    system: `Rewrite the ${languageName(language)} text in ${script} script so a ${script} reader can read it aloud. Do not translate; keep the same words and sounds. Reply with only the rewritten text.`,
+    user: text,
+    maxTokens: 2048,
+    temperature: 0
+  });
+  return reply || text;
+}
+
+/**
+ * Romanize strings into everyday Latin letters, the way people type on WhatsApp.
+ * Sarvam's /transliterate only handles Hindi well, so this uses the chat model, in batches.
+ */
+export async function romanize(texts) {
+  const out = [];
+  for (let i = 0; i < texts.length; i += 40) {
+    const batch = texts.slice(i, i + 40);
+    const reply = await chat({
+      system: 'Romanize each string into simple, everyday Latin letters, the way people in India type the language on WhatsApp (e.g. "आप कैसे हैं?" -> "aap kaise hain?"). Do not translate. Keep numbers, punctuation and any English words unchanged. Reply with only a JSON array of strings in the same order.',
+      user: JSON.stringify(batch),
+      maxTokens: 4096,
+      temperature: 0
+    });
+    let arr;
+    try { arr = extractJson(reply); } catch { arr = null; }
+    out.push(...batch.map((t, k) => (Array.isArray(arr) && typeof arr[k] === 'string' ? arr[k] : t)));
+  }
+  return out;
+}
+
+/** Translate a batch of short UI strings in one call (fast, for screen labels). */
+export async function translateBatch(texts, target) {
+  const out = [];
+  for (let i = 0; i < texts.length; i += 40) {
+    const batch = texts.slice(i, i + 40);
+    const reply = await chat({
+      system: `Translate each English string into simple, warm, everyday ${languageName(target)} as an app for older patients would say it, in its usual native script. Keep medicine names, numbers, times and placeholders like {name} unchanged. Reply with only a JSON array of strings in the same order.`,
+      user: JSON.stringify(batch),
+      maxTokens: 4096,
+      temperature: 0.1
+    });
+    let arr;
+    try { arr = extractJson(reply); } catch { arr = null; }
+    out.push(...batch.map((t, k) => (Array.isArray(arr) && typeof arr[k] === 'string' ? arr[k] : t)));
+  }
+  return out;
+}
+
 export async function speak({ text, language, pace = 0.9 }) {
-  const pieces = splitText(text, 1500);
+  // Bulbul speaks 10 Indian languages + English; the others borrow the closest voice.
+  const info = langInfo(language) || langInfo('hi');
+  let spoken = text;
+  if (info.code === 'sat') spoken = olChikiToDevanagari(text);
+  else if (info.voiceScript) {
+    try { spoken = await toScript(text, info.voiceScript, info.code); } catch { /* speak as is */ }
+  }
+  const voiceLang = info.voice;
+  const pieces = splitText(spoken, 1500);
   const audios = [];
   for (const piece of pieces) {
     const body = {
       text: piece,
-      language_code: toSarvam(language),
+      language_code: toSarvam(voiceLang),
       model: TTS_MODEL,
       pace: Math.min(2, Math.max(0.5, Number(pace) || 0.9)),
       speech_sample_rate: 22050,
@@ -186,7 +247,7 @@ export async function speak({ text, language, pace = 0.9 }) {
     }
     for (const a of r.audios || []) audios.push(a);
   }
-  return { audios, mime: 'audio/mpeg' };
+  return { audios, mime: 'audio/mpeg', voice: voiceLang, borrowedVoice: voiceLang !== info.code };
 }
 
 // Remove any reasoning the model shows before its answer.

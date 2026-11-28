@@ -5,9 +5,8 @@ import http from 'node:http';
 const answers = [
   ['मेरा नाम लक्ष्मी है।', 'hi'],
   ['शुगर और BP के लिए।', 'hi'], ['हाँ', 'hi'],
-  ['आठ बजे', 'hi'], ['हाँ', 'hi'],
+  ['सुबह आठ बजे नाश्ता और रात को साढ़े आठ बजे खाना', 'hi'], ['हाँ', 'hi'],
   ['एक बजे', 'hi'], ['हाँ', 'hi'],
-  ['साढ़े आठ बजे', 'hi'], ['हाँ', 'hi'],
   ['दस बजे', 'hi'], ['हाँ', 'hi'],
   ['मेरा बेटा रवि', 'hi'], ['हाँ', 'hi'],
   ['हे साथी', 'hi'], ['हाँ', 'hi']
@@ -28,6 +27,10 @@ function chatFor(system, user) {
   }
   if (system.includes('update one item')) return JSON.stringify({ dose: '5 mg', unclear: false });
   if (system.includes('kind companion')) return 'आपकी अगली मुलाक़ात की तारीख़ अभी तय नहीं है।';
+  if (system.startsWith('Romanize')) return JSON.stringify(JSON.parse(user).map((t) => (t === 'आप कैसे हैं?' ? 'aap kaise hain?' : `latin:${t}`)));
+  if (system.startsWith('Translate each English string')) return JSON.stringify(JSON.parse(user).map((t) => `ta:${t}`));
+  if (system.includes('when they usually eat their meals')) return '{"value":{"breakfast":"08:00","lunch":null,"dinner":"20:30"},"display":"नाश्ता 8 बजे, रात 8:30"}';
+  if (system.includes('who usually takes care of them')) return '{"value":"Ravi (son)","display":"रवि (बेटा)"}';
   if (system.includes('asked their name')) return '<think>hmm</think>{"value":"Lakshmi","display":"लक्ष्मी"}';
   if (system.includes('breakfast')) return '{"value":"08:00","display":"सुबह 8 बजे"}';
   if (system.includes('lunch')) return '{"value":"13:00","display":"दोपहर 1 बजे"}';

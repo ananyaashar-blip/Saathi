@@ -66,3 +66,20 @@ export function explain(err) {
 export function uid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
+
+// A sheet listing all 23 languages, each in its own script. Calls back with the chosen code.
+export function pickLanguage(onPick, current) {
+  import('./i18n.js').then(({ LANGS }) => {
+    const box = document.getElementById('overlay');
+    box.innerHTML = `<div class="sheet-bg" id="langbg"><div class="sheet" role="dialog" aria-label="Choose your language">
+      <p class="eyebrow">Choose your language</p>
+      <div class="lang-grid">${Object.entries(LANGS).map(([code, l]) => `
+        <button class="lang-opt${code === current ? ' on' : ''}" data-code="${code}" lang="${code}" data-keep>
+          <b dir="auto">${esc(l.native)}</b><span>${esc(l.name)}</span></button>`).join('')}</div>
+      <button class="link" id="langclose" data-keep>Close</button></div></div>`;
+    const close = () => { box.innerHTML = ''; };
+    box.querySelector('#langclose').onclick = close;
+    box.querySelector('#langbg').onclick = (e) => { if (e.target.id === 'langbg') close(); };
+    box.querySelectorAll('[data-code]').forEach((b) => { b.onclick = () => { close(); onPick(b.dataset.code); }; });
+  });
+}

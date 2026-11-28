@@ -5,9 +5,9 @@ delete process.env.SARVAM_API_KEY;
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guessTime, normalizePlan } from '../server/assistant.js';
+import { guessTime, guessMeals, normalizePlan } from '../server/assistant.js';
 import { extractJson, splitText } from '../server/providers/sarvam.js';
-import { toSarvam, toIso } from '../server/languages.js';
+import { toSarvam, toIso, LANGUAGES, lang } from '../server/languages.js';
 import app from '../server/index.js';
 
 test('guesses meal times from spoken Hindi and English', () => {
@@ -74,4 +74,31 @@ test('keeps one entry per medicine, the most complete one', () => {
   ] });
   assert.equal(plan.medicines.length, 1);
   assert.deepEqual(plan.medicines[0].meals, ['breakfast', 'dinner']);
+});
+
+test('covers the 22 scheduled languages plus English', () => {
+  assert.equal(LANGUAGES.length, 23);
+  assert.equal(toSarvam('od'), 'od-IN');
+  assert.equal(toIso('or'), 'od');
+  assert.equal(lang('sat').voice, 'hi');
+  assert.equal(lang('ur').voiceScript, 'Devanagari');
+  assert.equal(lang('unknown'), null);
+});
+
+test('reads several meal times from one answer and leaves the rest empty', () => {
+  assert.deepEqual(guessMeals('नाश्ता आठ बजे, दोपहर एक बजे और रात को साढ़े आठ'), { breakfast: '08:00', lunch: '13:00', dinner: '20:30' });
+  assert.equal(guessMeals('8 baje aur 1 baje').dinner, null);
+});
+
+test('script and translation helpers say the key is missing without one', async () => {
+  const server = app.listen(0);
+  const port = server.address().port;
+  try {
+    for (const path of ['/api/romanize', '/api/localize']) {
+      const r = await fetch(`http://localhost:${port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"texts":["आप कैसे हैं?"],"target":"ta"}' });
+      assert.equal(r.status, 503);
+    }
+  } finally {
+    server.close();
+  }
 });

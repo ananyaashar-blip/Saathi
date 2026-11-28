@@ -2,7 +2,9 @@
 // Docs: https://api-docs.wisprflow.ai/rest_api_transcribe.md
 // Expects base64-encoded 16 kHz WAV audio, at most 25 MB or 6 minutes.
 import { KeyNotSetError, ProviderError } from './errors.js';
-import { ISO_CODES, toIso } from '../languages.js';
+import { toWispr, toIso } from '../languages.js';
+
+const DEFAULT_LANGS = ['hi', 'bn', 'mr', 'ta', 'te', 'kn', 'gu', 'en'];
 
 const ENDPOINT = process.env.WISPR_API_URL || 'https://platform-api.wisprflow.ai/api/v1/dash/api';
 
@@ -46,7 +48,7 @@ export async function transcribe({ audio, languages, dictionary = [], userName }
   if (!isConfigured()) throw new KeyNotSetError('Wispr Flow', 'WISPR_API_KEY');
   if (!audio || typeof audio !== 'string') throw new ProviderError('Wispr Flow', 400, 'No audio was sent');
 
-  const langs = (Array.isArray(languages) && languages.length ? languages : ISO_CODES).map(toIso);
+  const langs = (Array.isArray(languages) && languages.length ? languages : DEFAULT_LANGS).map(toWispr);
   const context = {
     app: { name: 'Saathi', type: 'other' },
     dictionary_context: [...MEDICINE_DICTIONARY, ...dictionary].slice(0, 200)

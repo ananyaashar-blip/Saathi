@@ -12,6 +12,7 @@ import { confirm } from './screens/confirm.js';
 import { visits, visitDetail } from './screens/visits.js';
 import { profile } from './screens/profile.js';
 import { showReminder, isReminderOpen } from './screens/reminder.js';
+import { startLocalizer, setLanguage, setEnabled } from './localize.js';
 
 let services = { transcription: false, language: false };
 let cleanup = null;
@@ -57,6 +58,7 @@ function route() {
 
   const tab = ['home', 'visits', 'profile'].includes(page) || (hasProfile && page === '') ? (page || 'home') : (page === 'visit' ? 'visits' : null);
   $('#nav').hidden = !tab || !hasProfile;
+  if (store.profile && store.profile.lang) setLanguage(store.profile.lang);
   const hi = store.profile && store.profile.lang === 'hi';
   const navLabels = { home: hi ? 'होम' : 'Home', visits: hi ? 'मुलाक़ातें' : 'Visits', profile: hi ? 'प्रोफ़ाइल' : 'Profile' };
   $$('#nav a').forEach((a) => {
@@ -86,10 +88,13 @@ async function boot() {
   } catch { /* server unreachable: everything shows "key not set" */ }
   voice.setServices(services);
   showBanner();
+  startLocalizer($('#app'));
+  setLanguage((store.profile && store.profile.lang) || 'hi');
+  setEnabled(services.language);
 
   onApiError((err) => {
     if (err.code === 'key_not_set') {
-      if (err.service === 'Sarvam AI') { services.language = false; services.transcription = false; }
+      if (err.service === 'Sarvam AI') { services.language = false; services.transcription = false; setEnabled(false); }
       if (err.service === 'Wispr Flow') services.transcription = false;
       voice.setServices(services);
     }
