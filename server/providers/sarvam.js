@@ -10,7 +10,9 @@ const BASE = process.env.SARVAM_API_URL || 'https://api.sarvam.ai';
 const CHAT_MODEL = process.env.SARVAM_CHAT_MODEL || 'sarvam-105b-conversations';
 const REASONING_BUDGET = /conversations/.test(CHAT_MODEL) ? 1 : 3;
 const TTS_MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v3';
-const TTS_SPEAKER = process.env.SARVAM_TTS_SPEAKER || '';
+// A warm female voice by default (Bulbul v3's own default, shubh, is male).
+const TTS_SPEAKER = process.env.SARVAM_TTS_SPEAKER || 'ishita';
+const TTS_FALLBACK_SPEAKER = 'priya';
 
 export function isConfigured() {
   return Boolean(process.env.SARVAM_API_KEY);
@@ -241,8 +243,10 @@ export async function speak({ text, language, pace = 0.9 }) {
     } catch (err) {
       // A speaker name from .env that this model doesn't know shouldn't silence the app.
       if (body.speaker && err.status === 400) {
-        delete body.speaker;
-        r = await call('/text-to-speech', body);
+        body.speaker = body.speaker === TTS_FALLBACK_SPEAKER ? undefined : TTS_FALLBACK_SPEAKER;
+        if (!body.speaker) delete body.speaker;
+        try { r = await call('/text-to-speech', body); }
+        catch (e2) { if (!body.speaker) throw e2; delete body.speaker; r = await call('/text-to-speech', body); }
       } else throw err;
     }
     for (const a of r.audios || []) audios.push(a);

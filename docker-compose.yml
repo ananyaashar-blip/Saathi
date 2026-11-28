@@ -8,7 +8,7 @@ services:
       # and shows "key not set" for the features that need them.
       - PORT=3000
       - SARVAM_API_KEY=${SARVAM_API_KEY:-}
-      - SARVAM_TTS_SPEAKER=${SARVAM_TTS_SPEAKER:-}
+      - SARVAM_TTS_SPEAKER=${SARVAM_TTS_SPEAKER:-ishita}
       - SARVAM_CHAT_MODEL=${SARVAM_CHAT_MODEL:-sarvam-105b-conversations}
       - WISPR_API_KEY=${WISPR_API_KEY:-}
       - STT_PROVIDER=${STT_PROVIDER:-sarvam}

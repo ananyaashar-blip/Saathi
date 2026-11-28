@@ -1,13 +1,15 @@
 // Home: next dose, today's list, what's coming up, the latest visit, and asking Saathi anything.
-import { render, esc, $, on, toast, explain, miniMic, setListening, SPEAKER_SVG, MIC_SVG } from '../ui.js';
+import { render, esc, $, on, toast, explain, miniMic, setListening, SPEAKER_SVG, MIC_SVG, pillIcon, scriptRow } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
 import { dosesFor, nextDose, upcoming, todayIso, addMinutes, nowHHMM } from '../schedule.js';
-import { formatTime, formatDate, t, translateText } from '../i18n.js';
+import { formatTime, formatDate, t, translateText, slotLabel, langPill } from '../i18n.js';
 import { showReminder } from './reminder.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
+// Toggle on the left, read-aloud and ask on the right, just below the greeting.
+const homeRow = (right) => scriptRow('', '').replace('<span class="grow"></span>', '').replace('</button></div>', `</button><span class="grow"></span>${right}</div>`);
 
 export function home({ go }) {
   const p = store.profile;
@@ -28,7 +30,7 @@ export function home({ go }) {
       ? `<div class="card teal stack">
           <p class="eyebrow">${esc(L(lang, 'Coming up', 'अगली दवा'))} · ${esc(formatTime(next.time, lang))}${next.status === 'snoozed' ? ' · ' + L(lang, 'snoozed', 'थोड़ी देर बाद') : ''}</p>
           <h2>${esc(next.med.name)} ${esc(next.med.dose || '')}</h2>
-          <p class="sub">${esc(next.med.amount || '')} · ${esc(t('food_' + (next.med.food || 'after'), lang))}${next.med.purpose ? ' · ' + esc(next.med.purpose) : ''}</p>
+          <p class="sub"><span data-tr>${esc(next.med.amount || '')}</span> · ${esc(t('food_' + (next.med.food || 'after'), lang))}${next.med.purpose ? ' · <span data-tr>' + esc(next.med.purpose) + '</span>' : ''}</p>
           <div class="grid2"><button class="btn pink" id="taken">${L(lang, 'Taken', 'ले ली')}</button>
           <button class="btn ghost" id="later">${L(lang, 'Later', 'बाद में')}</button></div>
         </div>`
@@ -37,12 +39,32 @@ export function home({ go }) {
         : `<div class="card teal stack"><h2>${L(lang, 'No medicines yet', 'अभी कोई दवा नहीं')}</h2>
            <p class="sub">${L(lang, 'Record your next doctor visit and I’ll set your reminders.', 'अगली बार डॉक्टर के पास जाएँ तो रिकॉर्ड कीजिए, मैं रिमाइंडर लगा दूँगी।')}</p></div>`;
 
-    const todayList = doses.length
-      ? `<div class="card"><p class="eyebrow">${L(lang, 'Today', 'आज')}</p>${doses.map((d) => {
-          const cls = d.status === 'taken' ? 'taken' : next && d.id === next.id ? 'next' : '';
-          const tag = d.status === 'taken' ? L(lang, 'Taken', 'ले ली') : d.status === 'missed' ? L(lang, 'Missed', 'छूट गई') : next && d.id === next.id ? L(lang, 'Next', 'अगली') : L(lang, 'Later', 'बाद में');
-          return `<div class="list-row"><span class="dot ${cls}"></span><span style="width:78px" class="small">${esc(formatTime(d.time, lang))}</span><span class="grow">${esc(d.med.name)}</span><b class="small">${esc(tag)}</b></div>`;
-        }).join('')}</div>` : '';
+    // One card per time of day, every medicine taken then: pill, name, dose, how many.
+    const groups = [];
+    for (const d of doses) {
+      const key = `${d.time}|${d.meal}`;
+      let g = groups.find((x) => x.key === key);
+      if (!g) { g = { key, time: d.time, meal: d.meal, food: d.med.food, doses: [] }; groups.push(g); }
+      g.doses.push(d);
+    }
+    groups.sort((x, y) => x.time.localeCompare(y.time));
+    const todayList = groups.length
+      ? `<p class="eyebrow" style="margin-top:4px">${L(lang, 'Today', 'आज')}</p>${groups.map((g) => {
+          const allTaken = g.doses.every((d) => d.status === 'taken');
+          const isNext = next && g.doses.some((d) => d.id === next.id);
+          const missed = g.doses.some((d) => d.status === 'missed');
+          const tag = allTaken ? L(lang, 'Taken', 'ले ली') : isNext ? L(lang, 'Next', 'अगली') : missed ? L(lang, 'Missed', 'छूट गई') : L(lang, 'Later', 'बाद में');
+          const tagColor = allTaken ? 'var(--green)' : isNext ? 'var(--teal-text)' : missed ? 'var(--plum)' : 'var(--muted)';
+          return `<div class="card slot ${allTaken ? 'taken' : isNext ? 'next' : ''}">
+            <div class="slot-head"><span class="dot ${allTaken ? 'taken' : isNext ? 'next' : ''}"></span>
+              <p class="eyebrow">${esc(slotLabel(g.meal, g.food, lang))}</p>
+              <span class="slot-time">${esc(formatTime(g.time, lang))}</span>
+              <span class="slot-tag" style="color:${tagColor}">· ${esc(tag)}</span></div>
+            ${g.doses.map((d) => `<div class="med-row">${pillIcon(d.med)}
+              <div class="grow" style="min-width:0"><p class="name" data-notr>${esc(d.med.name)} <span>${esc(d.med.dose || '')}</span></p>
+              <p class="amount" data-tr>${esc(d.med.amount || '')}</p></div></div>`).join('')}
+          </div>`;
+        }).join('')}` : '';
 
     const aheadList = ahead.length
       ? `<div class="card"><p class="eyebrow">${L(lang, 'Coming up', 'आने वाला')}</p>${ahead.map((a) => `<div class="list-row"><span class="grow">${esc(a.kind === 'visit' ? L(lang, 'Next doctor visit', 'अगली बार डॉक्टर') : a.label)}</span><b class="small">${esc(a.date ? formatDate(a.date, lang) : '')}</b></div>`).join('')}</div>` : '';
@@ -55,13 +77,11 @@ export function home({ go }) {
         </a>` : '';
 
     render(`
-      <div class="row between">
-        <div><p class="small">${esc(formatDate(today, lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</p><h1 style="font-size:24px">${esc(greeting)}</h1></div>
-        <div class="row" style="gap:8px">
-          <button class="btn small ghost" id="read" aria-label="${L(lang, 'Read this aloud', 'पढ़कर सुनाओ')}" style="width:44px;height:44px;border-radius:50%;padding:0">${SPEAKER_SVG}</button>
-          <button class="mic sm" id="ask" aria-label="${L(lang, 'Ask Saathi', 'साथी से पूछें')}" style="width:44px;height:44px;position:relative">${MIC_SVG}</button>
-        </div>
-      </div>
+      <div><p class="small">${esc(formatDate(today, lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</p><h1 style="font-size:24px">${esc(greeting)}</h1></div>
+      ${homeRow(`<span class="row" style="gap:8px">
+          <button class="btn small ghost round-btn" id="read" aria-label="${L(lang, 'Read this aloud', 'पढ़कर सुनाओ')}">${SPEAKER_SVG}</button>
+          <button class="mic sm round-btn" id="ask" aria-label="${L(lang, 'Ask Saathi', 'साथी से पूछें')}" style="position:relative">${MIC_SVG}</button>
+        </span>`)}
       ${nextCard}
       ${todayList}
       ${aheadList}
@@ -114,7 +134,7 @@ export function home({ go }) {
       box.innerHTML = `<div class="sheet-bg"><div class="sheet">${inner}<button class="link" id="close">${L(lang, 'Close', 'बंद करें')}</button></div></div>`;
       $('#close', box).addEventListener('click', close);
     };
-    paint(`<p class="eyebrow" style="color:#fff">${L(lang, 'Ask me about your visits', 'अपनी डॉक्टर की बातों के बारे में पूछिए')}</p>
+    paint(`${scriptRow(langPill(lang, true))}<p class="eyebrow" style="color:#fff">${L(lang, 'Ask me about your visits', 'अपनी डॉक्टर की बातों के बारे में पूछिए')}</p>
       <div style="display:flex;justify-content:center">${miniMic('askmic')}</div>
       <p class="status">${L(lang, 'Listening…', 'सुन रही हूँ…')}</p>
       <p class="small" style="color:#fff">${L(lang, 'Try: “When do I go back to the doctor?”', 'जैसे: “डॉक्टर के पास फिर कब जाना है?”')}</p>`);

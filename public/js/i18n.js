@@ -135,10 +135,7 @@ export function formatTime(hhmm, lang = 'en') {
   const [h, m] = hhmm.split(':').map(Number);
   const h12 = ((h + 11) % 12) + 1;
   const mm = String(m).padStart(2, '0');
-  if (lang === 'hi') {
-    const part = h < 12 ? 'सुबह' : h < 16 ? 'दोपहर' : h < 19 ? 'शाम' : 'रात';
-    return `${part} ${h12}:${mm}`;
-  }
+  // Same clock style in every language: 8:15 am, 1:15 pm.
   return `${h12}:${mm} ${h < 12 ? 'am' : 'pm'}`;
 }
 
@@ -146,4 +143,22 @@ export function formatDate(iso, lang = 'en', opts = { weekday: 'short', day: 'nu
   if (!iso) return '';
   const d = new Date(iso + (iso.length === 10 ? 'T00:00:00' : ''));
   try { return d.toLocaleDateString(LANGS[lang] && lang !== 'sat' && lang !== 'mni' ? LANGS[lang].bcp : 'en-IN', opts); } catch { return iso; }
+}
+
+// "हिंदी · हिंदी में बात हो रही है": shown beside the script toggle whenever Saathi is listening.
+export function langPill(lang, dark = false) {
+  const l = LANGS[lang] || LANGS.hi;
+  const text = lang === 'hi' ? 'हिंदी · हिंदी में बात हो रही है' : lang === 'en' ? 'English' : `${l.native} · Speaking in ${l.name}`;
+  return `<span class="lang-pill${dark ? ' dark' : ''}">${text}</span>`;
+}
+
+// "नाश्ते के बाद" / "After breakfast": when a medicine is taken, in words.
+const MEAL_WORD = { breakfast: ['breakfast', 'नाश्ते'], lunch: ['lunch', 'दोपहर के खाने'], dinner: ['dinner', 'रात के खाने'] };
+export function slotLabel(meal, food, lang) {
+  const hi = lang === 'hi';
+  if (meal === 'bedtime') return hi ? 'रात को सोने से पहले' : 'At bedtime';
+  const [en, h] = MEAL_WORD[meal] || [meal, meal];
+  if (food === 'before') return hi ? `${h} से पहले` : `Before ${en}`;
+  if (food === 'any' || food === 'with') return hi ? `${h} के साथ` : `With ${en}`;
+  return hi ? `${h} के बाद` : `After ${en}`;
 }

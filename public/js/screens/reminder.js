@@ -1,10 +1,10 @@
 // The spoken reminder, shown like a live activity on the phone's home screen.
 // It speaks, then listens for "taken" / "later" / a question, and also has big buttons.
-import { $, esc, explain, miniMic, setListening, BARS } from '../ui.js';
+import { $, esc, explain, miniMic, setListening, BARS, pillIcon, scriptRow } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
-import { tl, t, intentOf, formatTime, translateText } from '../i18n.js';
+import { tl, t, intentOf, formatTime, translateText, langPill } from '../i18n.js';
 import { todayIso, addMinutes, nowHHMM } from '../schedule.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
@@ -38,11 +38,12 @@ export function showReminder(dose, { onDone } = {}) {
     box.innerHTML = `<div class="lock" role="dialog" aria-label="Medicine reminder">
       <p class="clock">${clock}</p>
       <p style="text-align:center;font-weight:700;margin-top:6px">${esc(now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
+      ${scriptRow(listening ? langPill(lang) : '')}
       <div class="activity">
         <div class="row"><span style="width:28px;height:28px;border-radius:8px;background:var(--pink)"></span>
           <b class="grow" style="font-size:14px">Saathi · ${esc(status)}</b>${voice.speaking ? BARS.replace('class="bars"', 'class="bars" style="height:16px"') : ''}</div>
         <p style="font-family:var(--display);font-size:18px;line-height:1.35" lang="${lang}">${esc(line)}</p>
-        <div class="medbox row"><span style="width:34px;height:34px;border-radius:50%;background:#fff;flex-shrink:0"></span>
+        <div class="medbox row">${pillIcon(dose.med, { box: 44, scale: 2, bg: 'rgba(255,255,255,.10)' })}
           <div class="grow"><b>${esc(dose.med.name)} ${esc(dose.med.dose || '')}</b><p class="small" style="color:#fff">${esc(dose.med.amount || '')} · ${esc(t('food_' + (dose.med.food || 'after'), lang))}</p></div>
           <b>${esc(formatTime(dose.time, lang))}</b></div>
         ${mode === 'taken' ? `<button class="btn pink" id="r-close">${L(lang, 'Open Saathi', 'साथी खोलें')}</button>` : `

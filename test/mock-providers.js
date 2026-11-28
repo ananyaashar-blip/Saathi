@@ -18,6 +18,30 @@ function reply(res, obj, status = 200) {
   res.end(JSON.stringify(obj));
 }
 
+// Rough Devanagari -> Latin, only so previews look real without calling the AI.
+const V = { 'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऋ': 'ri' };
+const M = { 'ा': 'aa', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ृ': 'ri', 'ॉ': 'o' };
+const C = { 'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n', 'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n', 'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h', 'ड़': 'd', 'ढ़': 'dh', 'क़': 'q', 'ख़': 'kh', 'ग़': 'g', 'ज़': 'z', 'फ़': 'f' };
+function roughLatin(text) {
+  const ch = Array.from(String(text).normalize('NFC'));
+  let out = '';
+  for (let i = 0; i < ch.length; i++) {
+    let c = ch[i];
+    if (ch[i + 1] === '़') { c += '़'; i++; }
+    if (C[c] !== undefined) {
+      out += C[c];
+      const n = ch[i + 1];
+      const wordEnd = !n || !/[\u0900-\u097F]/.test(n) || n === '।';
+      if (M[n]) { out += M[n]; i++; } else if (n === '्') { i++; } else if (!wordEnd && !(C[ch[i + 2]] === undefined && M[ch[i + 2]] === undefined && n !== 'ं')) { out += 'a'; } else if (!wordEnd) out += 'a';
+    } else if (V[c]) out += V[c];
+    else if (c === 'ं' || c === 'ँ') out += 'n';
+    else if (c === 'ः') out += 'h';
+    else if (c === '।') out += '.';
+    else out += c;
+  }
+  return out;
+}
+
 function chatFor(system, user) {
   if (system.includes('medical note-taker')) {
     return JSON.stringify({ complaint: 'High sugar, dizziness at night', duration: '2 weeks', diagnosis: 'Diabetes', advice: 'Walk daily',
@@ -27,7 +51,7 @@ function chatFor(system, user) {
   }
   if (system.includes('update one item')) return JSON.stringify({ dose: '5 mg', unclear: false });
   if (system.includes('kind companion')) return 'आपकी अगली मुलाक़ात की तारीख़ अभी तय नहीं है।';
-  if (system.startsWith('Romanize')) return JSON.stringify(JSON.parse(user).map((t) => (t === 'आप कैसे हैं?' ? 'aap kaise hain?' : `latin:${t}`)));
+  if (system.startsWith('Romanize')) return JSON.stringify(JSON.parse(user).map(roughLatin));
   if (system.startsWith('Translate each English string')) return JSON.stringify(JSON.parse(user).map((t) => `ta:${t}`));
   if (system.includes('when they usually eat their meals')) return '{"value":{"breakfast":"08:00","lunch":null,"dinner":"20:30"},"display":"नाश्ता 8 बजे, रात 8:30"}';
   if (system.includes('who usually takes care of them')) return '{"value":"Ravi (son)","display":"रवि (बेटा)"}';

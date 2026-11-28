@@ -1,12 +1,12 @@
 // Recording a doctor's visit: audio goes to Sarvam AI (or Wispr Flow) in 25-second chunks
 // so the transcript appears live; when it stops, Sarvam AI turns the transcript into a plan.
 // If transcription fails part-way, it switches to the browser's recogniser and keeps going.
-import { render, esc, $, on, toast, explain, uid, BARS } from '../ui.js';
+import { render, esc, $, on, toast, explain, uid, BARS, scriptRow } from '../ui.js';
 import { store, saveAudio } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
 import { wavBase64, wavBlob } from '../audio.js';
-import { tl, LANGS } from '../i18n.js';
+import { tl, LANGS, langPill } from '../i18n.js';
 import { todayIso } from '../schedule.js';
 import { demoVisit } from '../demo.js';
 
@@ -29,6 +29,7 @@ export function record({ go }) {
     if (s.stage === 'ready') {
       render(`
         <a href="#/home" class="link" style="align-self:flex-start">← ${L(lang, 'Back', 'वापस')}</a>
+        ${scriptRow()}
         <div class="grow center stack" style="justify-content:center">
           <h1>${L(lang, `Ready when you are, ${p.name} ji`, `जब आप तैयार हों, ${p.name} जी`)}</h1>
           <p class="sub">${L(lang, 'I’ll listen to your visit and write everything down, so you don’t have to remember it all.', 'मैं डॉक्टर की पूरी बात सुनकर लिख लूँगी, ताकि आपको सब याद न रखना पड़े।')}</p>
@@ -49,6 +50,7 @@ export function record({ go }) {
           <div class="row">${s.paused ? '' : '<span class="rec-dot"></span>'}<h2>${s.paused ? L(lang, 'Paused', 'रुका हुआ') : L(lang, 'Recording', 'रिकॉर्ड हो रहा है')}</h2></div>
           <h2 id="clock" style="font-variant-numeric:tabular-nums">${mm}:${ss}</h2>
         </div>
+        ${scriptRow(s.paused ? '' : langPill(lang))}
         <div class="meter" aria-hidden="true"><i id="meter"></i></div>
         <p class="eyebrow">${L(lang, 'What I’m hearing', 'मैं क्या सुन रही हूँ')} · ${esc(LANGS[lang].name)} + English</p>
         <div class="stack grow" id="lines" style="overflow-y:auto">

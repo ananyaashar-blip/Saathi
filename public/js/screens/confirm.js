@@ -1,10 +1,10 @@
 // Read back and confirm: every medicine, test and the next visit on one screen.
 // Fix any one by voice; anything unclear gets no reminder until the person confirms it.
-import { render, esc, $, $$, on, toast, explain, miniMic, setListening, SPEAKER_SVG, CHECK_SVG } from '../ui.js';
+import { render, esc, $, $$, on, toast, explain, miniMic, setListening, SPEAKER_SVG, CHECK_SVG, pillIcon, scriptRow } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
-import { tl, t, formatTime, formatDate, translateText, intentOf } from '../i18n.js';
+import { tl, t, formatTime, formatDate, translateText, intentOf, slotLabel, langPill } from '../i18n.js';
 import { doseTime, nextDose, todayIso } from '../schedule.js';
 import { showReminder } from './reminder.js';
 
@@ -62,8 +62,9 @@ export function confirm({ go, id }) {
         <h1 style="font-size:22px">${L(lang, 'Let’s check these together', 'चलिए, इन्हें साथ में देख लेते हैं')}</h1></div>
         <button class="btn small ghost" id="read" style="width:44px;height:44px;border-radius:50%;padding:0" aria-label="${s.reading ? 'Stop reading' : 'Read aloud'}">${SPEAKER_SVG}</button>
       </div>
+      ${scriptRow(s.micOn || s.busy !== null ? langPill(lang) : '')}
       <p class="small">${s.reading ? L(lang, 'Reading them to you…', 'पढ़कर सुना रही हूँ…') : L(lang, 'Tap the speaker to hear them again.', 'फिर से सुनने के लिए स्पीकर दबाएँ।')}</p>
-      <div class="stack">${list.map((it, k) => card(it, k)).join('')}</div>
+      <div class="stack">${slotCards(list)}${list.map((it, k) => (it.kind === 'medicine' ? '' : card(it, k))).join('')}</div>
       <div class="grow"></div>
       <p class="small" style="text-align:center">${s.micOn ? L(lang, 'Listening…', 'सुन रही हूँ…') : L(lang, 'Or just say “all correct”, or tell me which one to change.', 'या बस “सब सही है” कहिए, या बताइए क्या बदलना है।')}</p>
       <div class="row">${miniMic('cmic')}<button class="btn primary big grow" id="all">${unresolved ? L(lang, 'Rest is right, set my reminders', 'बाकी सही है, रिमाइंडर लगाओ') : L(lang, 'Everything’s right, set my reminders', 'सब सही है, रिमाइंडर लगाओ')}</button></div>`);
@@ -78,6 +79,50 @@ export function confirm({ go, id }) {
     $$('[data-later]', root).forEach((b) => b.addEventListener('click', () => askLater(Number(b.dataset.later))));
     const form = $('#editform');
     if (form) form.addEventListener('submit', (e) => { e.preventDefault(); applyText(s.editing, $('#edittext').value); });
+  }
+
+  // Medicines: one card per time of day, each medicine on its own line with its pill.
+  function slotCards(list) {
+    const meds = list.map((it, k) => ({ it, k })).filter((x) => x.it.kind === 'medicine');
+    const order = ['breakfast', 'lunch', 'dinner', 'bedtime'];
+    const groups = order.map((meal) => ({ meal, meds: meds.filter((x) => (x.it.data.meals || []).includes(meal)) })).filter((g) => g.meds.length);
+    const noTime = meds.filter((x) => !(x.it.data.meals || []).length);
+    if (noTime.length) groups.push({ meal: null, meds: noTime });
+    return groups.map((g) => {
+      const food = (g.meds[0].it.data.food) || 'after';
+      const label = g.meal ? slotLabel(g.meal, food, lang) : L(lang, 'Time not clear', 'समय साफ़ नहीं');
+      const time = g.meal ? formatTime(doseTime(g.meal, food, p.meals), lang) : '';
+      const days = [...new Set(g.meds.map((x) => x.it.data.days).filter(Boolean))];
+      const foot = days.length === 1 ? L(lang, `Every day, for ${days[0]} days`, `रोज़, ${days[0]} दिन तक`) : '';
+      const flagged = g.meds.some((x) => x.it.data.unclear && !x.it.data.askDoctor);
+      return `<div class="card slot${flagged ? ' flag' : ''}">
+        <div class="slot-head"><p class="eyebrow">${esc(label)}</p><span class="slot-time">${esc(time)}</span></div>
+        ${g.meds.map((x) => medRow(x.it, x.k)).join('')}
+        ${foot ? `<p class="slot-foot">${esc(foot)}</p>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  function medRow(it, k) {
+    const m = it.data;
+    const unclear = m.unclear && !m.askDoctor;
+    const later = m.askDoctor;
+    let note = '';
+    if (s.busy === k) note = `<p class="small" style="color:var(--teal-text);font-weight:600">${L(lang, 'Listening… tell me what’s different.', 'सुन रही हूँ… बताइए क्या अलग है।')}</p>`;
+    else if (s.last === k && m.fixed) note = `<p class="chip" style="margin-top:6px">${L(lang, 'Updated', 'बदल दिया')}${m.said ? ' · “' + esc(m.said) + '”' : ''}</p>`;
+    else if (unclear) note = `<p class="small" style="color:var(--plum);font-weight:600">${L(lang, 'No reminder until the dose is clear', 'खुराक साफ़ होने तक रिमाइंडर नहीं')}</p>`;
+    else if (later) note = `<p class="small" style="color:var(--plum);font-weight:600">${L(lang, 'I’ll remind you to ask the doctor.', 'मैं याद दिलाऊँगी कि डॉक्टर से पूछ लें।')}</p>`;
+    const editor = s.editing === k
+      ? `<form id="editform" class="row"><input class="text-input" id="edittext" placeholder="${L(lang, 'e.g. 5 mg, one at night', 'जैसे: 5 mg, रात को एक')}" autocomplete="off"><button class="btn primary small" type="submit">OK</button></form>` : '';
+    const actions = unclear && s.busy !== k
+      ? `<div class="grid2"><button class="btn primary small" data-fix="${k}">${L(lang, 'Tell me the dose', 'खुराक बताइए')}</button>
+         <button class="btn ghost small" data-type="${k}">${L(lang, 'Type it', 'लिखें')}</button></div>
+         <button class="link" data-later="${k}" style="align-self:flex-start">${L(lang, 'Ask the doctor later', 'डॉक्टर से बाद में पूछूँगी')}</button>` : '';
+    return `<div class="stack" style="gap:8px"><div class="med-row">${pillIcon(m, { box: 44, scale: 2 })}
+        <div class="grow" style="min-width:0"><p class="name" data-notr>${esc(m.name)} <span>${esc(m.dose || '')}</span></p>
+        <p class="amount${unclear ? ' unclear' : ''}" data-tr>${esc(unclear && !m.dose ? L(lang, 'Dose not clear', 'खुराक साफ़ नहीं') : (m.amount || ''))}</p>${note}</div>
+        ${!unclear && s.busy !== k ? `<button class="btn ghost small" data-fix="${k}">${L(lang, 'Fix', 'बदलें')}</button>` : ''}
+      </div>${actions}${editor}</div>`;
   }
 
   function card(it, k) {

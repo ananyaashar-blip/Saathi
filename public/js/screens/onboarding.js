@@ -1,8 +1,8 @@
 // First launch + casual setup.
 // One tap starts listening and the mic stays on: Saathi asks, listens, confirms, moves on.
 // The first sentence tells us the language; everything after is in that language.
-import { render, esc, bigMic, setListening, BARS, explain, toast, $, on, pickLanguage } from '../ui.js';
-import { t, tl, LANGS, intentAsync, mentionsSaathi, formatTime } from '../i18n.js';
+import { render, esc, bigMic, setListening, BARS, explain, toast, $, on, pickLanguage, scriptRow } from '../ui.js';
+import { t, tl, LANGS, intentAsync, mentionsSaathi, formatTime, langPill } from '../i18n.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { setLanguage } from '../localize.js';
@@ -56,8 +56,14 @@ export function onboarding({ go, startAt = 'hello' }) {
     const listening = s.on && s.stage !== 'done';
     let top = '', title = '', sub = '', en = '';
 
+    // Same top on every setup screen: wordmark, progress (your name is step one) and Skip.
+    const cur = s.stage === 'q' ? s.queue[s.i] : null;
+    const step = cur ? 1 + QUESTIONS.findIndex((q) => q.kind === (cur.parent || cur.kind)) : 0;
+    const total = QUESTIONS.length + 1;
+    const dots = Array.from({ length: total }, (_, k) => `<i class="${k < step ? 'done' : k === step ? 'now' : ''}"></i>`).join('');
+    top = `<p class="wordmark">SAATHI</p>${s.stage !== 'done' ? `<div class="row between" style="width:100%"><div class="dots" aria-label="Step ${step + 1} of ${total}">${dots}</div>
+      <button class="link" id="skip">${s.stage === 'hello' ? 'Skip for now' : L(lang, 'Skip for now', 'अभी छोड़ें')}</button></div>` : ''}`;
     if (s.stage === 'hello') {
-      top = '<p class="eyebrow" style="text-align:center;width:100%">Saathi</p>';
       title = 'Namaste! I’m Saathi.';
       sub = 'What’s your name? Talk to me in any language you like, and I’ll talk back the same way.';
       if (s.detectedText) {
@@ -66,11 +72,6 @@ export function onboarding({ go, startAt = 'hello' }) {
         if (lang !== 'en') en = `So lovely to meet you, ${s.name} ji. I’ll talk with you in ${LANGS[lang].name} from now on.`;
       }
     } else if (s.stage === 'q') {
-      const cur = s.queue[s.i];
-      const main = QUESTIONS.findIndex((q) => q.kind === (cur.parent || cur.kind));
-      const dots = QUESTIONS.map((_, k) => `<i class="${k < main ? 'done' : k === main ? 'now' : ''}"></i>`).join('');
-      top = `<div class="row between" style="width:100%"><div class="dots" aria-label="Question ${main + 1} of ${QUESTIONS.length}">${dots}</div>
-        <button class="link" id="skip">${L(lang, 'Skip for now', 'अभी छोड़ें')}</button></div>`;
       title = s.question || t(s.queue[s.i].key, lang);
       if (lang !== 'en') en = t(s.queue[s.i].key, 'en');
     } else {
@@ -112,7 +113,8 @@ export function onboarding({ go, startAt = 'hello' }) {
     render(`
       <div class="center stack" style="flex:1">
         ${top}
-        ${s.stage !== 'hello' ? `<span class="chip teal" style="margin-top:8px">${esc(LANGS[lang].native)} · Speaking in ${esc(LANGS[lang].name)}</span>` : ''}
+        ${s.stage !== 'hello' || s.detectedText ? scriptRow(langPill(lang)) : ''}
+        ${cur && cur.parent ? `<p class="eyebrow" style="color:var(--plum)">${L(lang, 'Just one more thing', 'बस एक बात और')}</p>` : ''}
         <h1 lang="${s.stage === 'hello' && !s.detectedText ? 'en' : lang}" style="margin-top:8px">${esc(title)}</h1>
         ${sub ? `<p class="sub" lang="${lang}">${esc(sub)}</p>` : ''}
         ${en ? `<p class="en" lang="en">${esc(en)}</p>` : ''}
@@ -138,7 +140,10 @@ export function onboarding({ go, startAt = 'hello' }) {
   function bind() {
     const root = $('#screen');
     on(root, '#mic', 'click', () => (s.on ? pause() : start()));
-    on(root, '#skip', 'click', () => decide('skip'));
+    on(root, '#skip', 'click', () => {
+      if (s.stage === 'hello') { decide('pause'); s.name = s.name || L(s.lang, 'friend', 'दोस्त'); s.stage = 'q'; s.i = 0; s.answer = null; start(); return; }
+      decide('skip');
+    });
     on(root, '#again', 'click', () => decide('again'));
     on(root, '#yes', 'click', () => decide('yes'));
     on(root, '#finish', 'click', finish);

@@ -34,14 +34,14 @@ const KEEP_ENGLISH = '[lang="en"],.en,[data-notr]';
 
 const keepEnglish = (el) => { const k = el && el.closest(KEEP_ENGLISH); return Boolean(k && root && root.contains(k) && k !== root); };
 
-function wantsTranslation(text, noTr) {
-  return !noTr && !HAND_WRITTEN.has(lang) && LATIN_WORD.test(text) && !NATIVE.test(text) && text.trim().length > 1;
+function wantsTranslation(text, noTr, force) {
+  return !noTr && (force ? lang !== 'en' : !HAND_WRITTEN.has(lang)) && LATIN_WORD.test(text) && !NATIVE.test(text) && text.trim().length > 1;
 }
 
 // The text a node should show, or null if part of it is still being fetched.
-function render(src, noTr) {
+function render(src, noTr, force) {
   let text = src;
-  if (wantsTranslation(text, noTr)) {
+  if (wantsTranslation(text, noTr, force)) {
     const tr = getCache('tr', text.trim());
     if (tr === undefined) { pending.tr.add(text.trim()); return null; }
     text = text.replace(text.trim(), tr);
@@ -60,7 +60,7 @@ function processNode(node) {
   if (!value || !value.trim()) return;
   let rec = seen.get(node);
   if (!rec || value !== rec.out) rec = { src: value, out: value };   // new text from the app
-  const out = enabled ? render(rec.src, keepEnglish(node.parentElement)) : rec.src;
+  const out = enabled ? render(rec.src, keepEnglish(node.parentElement), Boolean(node.parentElement.closest('[data-tr]'))) : rec.src;
   if (out !== null && out !== value) node.nodeValue = out;
   rec.out = out !== null ? out : value;
   seen.set(node, rec);
@@ -143,32 +143,40 @@ export function setEnabled(on) {
 
 export function scriptMode() { return mode; }
 
+// Every screen draws its own toggle (just below its header); keep them all in step.
 function updateToggle() {
-  const btn = document.getElementById('script-toggle');
-  if (!btn) return;
   const l = LANGS[lang];
-  btn.hidden = !enabled || !l || lang === 'en';
-  if (btn.hidden) return;
-  const nativeLabel = btn.querySelector('[data-native]');
-  // First letter of the language's own name (a whole grapheme, so marks stay attached).
-  const seg = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter().segment(l.native)][0].segment : l.native[0];
-  nativeLabel.textContent = seg;
-  btn.setAttribute('aria-pressed', mode === 'latin' ? 'true' : 'false');
-  btn.setAttribute('aria-label', mode === 'latin' ? `Show ${l.name} script` : 'Show Latin letters');
-  btn.dataset.mode = mode;
+  const show = enabled && l && lang !== 'en';
+  const seg = l ? (typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter().segment(l.native)][0].segment : l.native[0]) : '';
+  document.querySelectorAll('[data-script-toggle]').forEach((btn) => {
+    // Only write what changed: this runs from a MutationObserver, so a write would wake it again.
+    if (btn.hidden !== !show) btn.hidden = !show;
+    if (!show) return;
+    const label = btn.querySelector('[data-native]');
+    if (label.textContent !== seg) label.textContent = seg;
+    const pressed = mode === 'latin' ? 'true' : 'false';
+    if (btn.getAttribute('aria-pressed') !== pressed) btn.setAttribute('aria-pressed', pressed);
+    const aria = mode === 'latin' ? `Show ${l.name} script` : 'Show Latin letters';
+    if (btn.getAttribute('aria-label') !== aria) btn.setAttribute('aria-label', aria);
+    if (btn.dataset.mode !== mode) btn.dataset.mode = mode;
+  });
 }
 
 export function startLocalizer(el) {
   root = el;
-  const btn = document.getElementById('script-toggle');
-  if (btn) btn.addEventListener('click', () => setScript(mode === 'latin' ? 'native' : 'latin'));
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('[data-script-toggle]')) setScript(mode === 'latin' ? 'native' : 'latin');
+  });
   new MutationObserver((muts) => {
+    let added = false;
     for (const m of muts) {
+      if (m.addedNodes && m.addedNodes.length && !(m.target.closest && m.target.closest('[data-script-toggle]'))) added = true;
       if (m.type === 'characterData') processNode(m.target);
       else m.addedNodes.forEach((n) => walk(n));
     }
+    if (added) updateToggle();
     if (pending.tr.size || pending.rom.size) schedule();
-  }).observe(el, { subtree: true, childList: true, characterData: true });
+  }).observe(document.body, { subtree: true, childList: true, characterData: true });
   updateToggle();
   walk(el);
 }

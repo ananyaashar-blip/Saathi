@@ -1,9 +1,9 @@
 // Profile: everything Saathi remembers, editable by touch or just by saying it.
-import { render, esc, $, on, toast, explain, miniMic, setListening } from '../ui.js';
+import { render, esc, $, on, toast, explain, miniMic, setListening, scriptRow } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
-import { LANGS, formatTime } from '../i18n.js';
+import { LANGS, formatTime, langPill } from '../i18n.js';
 import { DEFAULT_MEALS } from '../schedule.js';
 import { setLanguage } from '../localize.js';
 
@@ -31,6 +31,7 @@ export function profile({ go, services }) {
         <div class="grow"><h1 style="font-size:24px">${esc(p.name || '')}</h1><p class="small">${esc(p.conditions || '')}</p></div>
         ${miniMic('pmic', 'Change something by voice')}
       </div>
+      ${scriptRow(listening ? langPill(lang) : '')}
       <div class="card" style="background:var(--mint);border-color:var(--mint)"><p class="small" style="color:var(--navy)">${listening ? L(lang, 'Listening… e.g. “I have lunch at 2 now.”', 'सुन रही हूँ… जैसे “अब मैं दो बजे खाना खाती हूँ।”') : L(lang, 'You can change anything just by telling me, like “I have lunch at 2 now.”', 'आप बस बोलकर कुछ भी बदल सकते हैं, जैसे “अब मैं दो बजे खाना खाती हूँ।”')}</p></div>
       <form class="card" id="pform">
         ${field('name', L(lang, 'Name', 'नाम'), `<input id="name" value="${esc(p.name || '')}">`)}
