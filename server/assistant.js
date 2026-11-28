@@ -1,0 +1,151 @@
+// The "thinking" parts of Saathi: turning a visit transcript into a plan,
+// understanding setup answers, applying a spoken correction and answering questions.
+// Each uses Sarvam's LLM, and each has a plain fallback so the app still works without a key.
+import * as sarvam from './providers/sarvam.js';
+import { languageName } from './languages.js';
+
+const VISIT_SCHEMA = `{
+  "complaint": "what the patient came in with, short",
+  "duration": "how long it has been happening, or null",
+  "diagnosis": "what the doctor thinks it is, or null",
+  "advice": "other advice from the doctor, short, or null",
+  "medicines": [
+    {
+      "name": "medicine name as commonly written, e.g. Metformin",
+      "dose": "e.g. 500 mg, or null if not clearly heard",
+      "amount": "e.g. 1 tablet",
+      "meals": ["breakfast" | "lunch" | "dinner" | "bedtime"],
+      "food": "after" | "before" | "with" | "any",
+      "days": number or null,
+      "purpose": "what it is for in plain words, or null",
+      "unclear": true if the name, dose or timing was not clearly said, else false
+    }
+  ],
+  "tests": [ { "name": "e.g. HbA1c blood test", "by": "YYYY-MM-DD or null" } ],
+  "follow_up": "YYYY-MM-DD or null"
+}`;
+
+export async function summarizeVisit({ transcript, today }) {
+  const system = `You are Saathi, a careful medical note-taker for patients in rural India.
+You read a transcript of a doctor's visit. It may mix Hindi, Kannada, Tamil, Telugu and English.
+Extract ONLY what the doctor actually said. Never invent a medicine, dose, test or date.
+If a dose, name or timing is uncertain, keep your best reading and set "unclear": true.
+Convert relative dates using today's date. Write values in simple English.
+Reply with JSON only, matching this shape:
+${VISIT_SCHEMA}`;
+  const user = `Today is ${today}.\n\nTranscript:\n${transcript}`;
+  const plan = await sarvam.chatJson({ system, user, maxTokens: 4096 });
+  return normalizePlan(plan);
+}
+
+export function normalizePlan(p) {
+  const plan = p && typeof p === 'object' ? p : {};
+  const meds = Array.isArray(plan.medicines) ? plan.medicines : [];
+  return {
+    complaint: plan.complaint || null,
+    duration: plan.duration || null,
+    diagnosis: plan.diagnosis || null,
+    advice: plan.advice || null,
+    medicines: meds.map((m) => ({
+      name: String(m.name || 'Medicine'),
+      dose: m.dose || null,
+      amount: m.amount || '1 tablet',
+      meals: (Array.isArray(m.meals) ? m.meals : []).filter((x) => ['breakfast', 'lunch', 'dinner', 'bedtime'].includes(x)),
+      food: ['after', 'before', 'with', 'any'].includes(m.food) ? m.food : 'after',
+      days: Number.isFinite(Number(m.days)) && m.days !== null ? Number(m.days) : null,
+      purpose: m.purpose || null,
+      unclear: Boolean(m.unclear) || !m.dose
+    })),
+    tests: (Array.isArray(plan.tests) ? plan.tests : []).map((t) => ({ name: String(t.name || 'Test'), by: t.by || null })),
+    follow_up: plan.follow_up || null
+  };
+}
+
+// ---- Setup answers -------------------------------------------------------
+
+const HINDI_DIGITS = { 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पांच': 5, 'पाँच': 5, 'छह': 6, 'छः': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10, 'ग्यारह': 11, 'बारह': 12 };
+const EN_DIGITS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+
+// Plain fallback: find an hour (and half / quarter) in the answer.
+export function guessTime(text, kind) {
+  const s = String(text || '').toLowerCase();
+  let h = null, m = 0;
+  const num = s.match(/(\d{1,2})(?:[:.](\d{2}))?/);
+  if (num) { h = Number(num[1]); m = num[2] ? Number(num[2]) : 0; }
+  if (h === null) {
+    for (const [w, n] of Object.entries({ ...HINDI_DIGITS, ...EN_DIGITS })) {
+      if (s.includes(w)) { h = n; break; }
+    }
+  }
+  if (h === null) return null;
+  if (/साढ़े|half|1\/2/.test(s)) m = 30;
+  if (/सवा|quarter past/.test(s)) m = 15;
+  if (/पौने|quarter to/.test(s)) { h -= 1; m = 45; }
+  // Read the hour sensibly for the meal.
+  if (kind === 'lunch' && h < 11) h += 12;
+  if ((kind === 'dinner' || kind === 'sleep') && h < 12) h += 12;
+  if (kind === 'breakfast' && h > 12) h -= 12;
+  if (h > 23) h = 23;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export async function parseAnswer({ kind, text, language }) {
+  const fallback = () => {
+    if (['breakfast', 'lunch', 'dinner', 'sleep'].includes(kind)) return { value: guessTime(text, kind), display: null, fallback: true };
+    if (kind === 'name') {
+      const skip = /^(is|hai|है|हूँ|hoon|my|mera|मेरा|name|naam|नाम|i|am|i'm)$/i;
+      const words = String(text).replace(/[।.!,?"“”]/g, ' ').trim().split(/\s+/).filter(Boolean);
+      const cue = words.findIndex((w) => /^(naam|नाम|name)$/i.test(w));
+      const after = cue >= 0 ? words.slice(cue + 1).filter((w) => !skip.test(w)) : [];
+      const rest = words.filter((w) => !skip.test(w));
+      const name = after[0] || rest[0] || null;
+      return { value: name || null, display: null, fallback: true };
+    }
+    return { value: String(text).trim() || null, display: null, fallback: true };
+  };
+  if (!sarvam.isConfigured()) return fallback();
+
+  const instructions = {
+    name: 'The person was asked their name. Return {"value": "<their first name in Latin letters, title case>", "display": "<the name as they would write it in their language>"}.',
+    conditions: 'The person was asked what they regularly see a doctor for. Return {"value": "<short English list, e.g. Diabetes, high BP>", "display": "<same in the person\'s language>"}.',
+    breakfast: 'The person was asked when they usually have breakfast. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
+    lunch: 'The person was asked when they usually have lunch. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
+    dinner: 'The person was asked when they usually have dinner. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
+    sleep: 'The person was asked when they usually go to sleep. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
+    caregiver: 'The person was asked who in the family to tell if they miss a medicine. Return {"value": "<name and relation in English, e.g. Ravi (son)>", "display": "<same in the person\'s language>"}. If they said no one, value is null.',
+    yesno: 'Did the person agree (yes / that is right) or disagree? Return {"value": "yes" | "no" | "unclear"}.'
+  }[kind] || 'Return {"value": "<the answer, short>"}.';
+
+  try {
+    const r = await sarvam.chatJson({
+      system: `You understand short spoken answers in Indian languages (${languageName(language)} here), including mixed languages. ${instructions} Reply with JSON only.`,
+      user: String(text),
+      maxTokens: 1024
+    });
+    return { value: r.value ?? null, display: r.display || null };
+  } catch {
+    return fallback();
+  }
+}
+
+// ---- Spoken corrections on the confirm screen -----------------------------
+
+export async function applyFix({ item, kind, correction }) {
+  const system = `You update one item in a patient's medicine plan using what the patient just said.
+Change only what they asked to change. Keep every other field. Never invent a dose.
+If they gave the dose clearly, set "unclear": false. Reply with the updated item as JSON only.`;
+  const user = `Item type: ${kind}\nCurrent item: ${JSON.stringify(item)}\nWhat the patient said: ${correction}`;
+  const updated = await sarvam.chatJson({ system, user, maxTokens: 1024 });
+  return { ...item, ...updated };
+}
+
+// ---- Questions about past visits --------------------------------------------
+
+export async function answerQuestion({ question, visits, profile, language, today }) {
+  const system = `You are Saathi, a kind companion for a patient in rural India.
+Answer the patient's question in one or two short, warm sentences in ${languageName(language)}.
+Use ONLY the saved visit records below. If the answer is not in them, say gently that you only know what the doctor said and suggest asking the doctor.
+Never give new medical advice, doses or diagnoses.`;
+  const user = `Today is ${today}.\nPatient: ${JSON.stringify(profile || {})}\nSaved visits: ${JSON.stringify(visits || []).slice(0, 12000)}\n\nQuestion: ${question}`;
+  return sarvam.chat({ system, user, maxTokens: 2048, temperature: 0.3 });
+}

@@ -1,0 +1,106 @@
+// Saathi app shell: routes between screens, checks which services have keys,
+// and runs the reminder clock that rings when a dose is due.
+import { $, $$ } from './ui.js';
+import { api, onApiError } from './api.js';
+import { store } from './store.js';
+import { voice } from './voice.js';
+import { dueDose } from './schedule.js';
+import { onboarding } from './screens/onboarding.js';
+import { home } from './screens/home.js';
+import { record } from './screens/record.js';
+import { confirm } from './screens/confirm.js';
+import { visits, visitDetail } from './screens/visits.js';
+import { profile } from './screens/profile.js';
+import { showReminder, isReminderOpen } from './screens/reminder.js';
+
+let services = { transcription: false, language: false };
+let cleanup = null;
+let currentRoute = '';
+
+function go(hash) {
+  if (location.hash === hash) route();
+  else location.hash = hash;
+}
+
+function showBanner() {
+  const missing = [];
+  if (!services.transcription) missing.push('Wispr Flow (WISPR_API_KEY): using your browser’s speech recognition where it exists');
+  if (!services.language) missing.push('Sarvam AI (SARVAM_API_KEY): using the browser voice; summaries and translation are off. Try the sample visit.');
+  const el = $('#banner');
+  el.hidden = missing.length === 0;
+  el.innerHTML = missing.length ? `Key not set: ${missing.map((m) => `<div>• ${m}</div>`).join('')}` : '';
+}
+
+function route() {
+  if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
+  $('#overlay').innerHTML = '';
+  const hash = location.hash || '#/';
+  const [, page, id] = hash.split('/');
+  const hasProfile = Boolean(store.profile && store.profile.name);
+  currentRoute = page || '';
+
+  // Keep Wispr's vocabulary in step with the medicines this person actually takes.
+  voice.dictionary = store.visits.flatMap((v) => ((v.plan && v.plan.medicines) || []).map((m) => m.name));
+  if (store.profile) { voice.userName = store.profile.name || ''; voice.pace = store.profile.pace || 0.9; }
+
+  const ctx = { go, services, id };
+  let screen;
+  if (!hasProfile || page === 'welcome' || page === '') screen = hasProfile && page === '' ? () => home(ctx) : () => onboarding(ctx);
+  else if (page === 'setup') screen = () => onboarding({ ...ctx, startAt: 'setup' });
+  else if (page === 'home') screen = () => home(ctx);
+  else if (page === 'record') screen = () => record(ctx);
+  else if (page === 'confirm') screen = () => confirm(ctx);
+  else if (page === 'visits') screen = () => visits(ctx);
+  else if (page === 'visit') screen = () => visitDetail(ctx);
+  else if (page === 'profile') screen = () => profile(ctx);
+  else screen = () => home(ctx);
+
+  const tab = ['home', 'visits', 'profile'].includes(page) || (hasProfile && page === '') ? (page || 'home') : (page === 'visit' ? 'visits' : null);
+  $('#nav').hidden = !tab || !hasProfile;
+  const hi = store.profile && store.profile.lang === 'hi';
+  const navLabels = { home: hi ? 'होम' : 'Home', visits: hi ? 'मुलाक़ातें' : 'Visits', profile: hi ? 'प्रोफ़ाइल' : 'Profile' };
+  $$('#nav a').forEach((a) => {
+    a.classList.toggle('active', a.dataset.tab === tab);
+    a.querySelector('span').textContent = navLabels[a.dataset.tab];
+  });
+  cleanup = screen() || null;
+}
+
+// The reminder clock: checks every 20 seconds whether a dose is due.
+function reminderClock() {
+  setInterval(() => {
+    if (!store.profile || isReminderOpen() || currentRoute === 'record' || currentRoute === 'welcome' || currentRoute === 'setup') return;
+    const dose = dueDose();
+    if (dose) showReminder(dose, { onDone: () => { if (currentRoute === 'home' || currentRoute === '') route(); } });
+  }, 20000);
+}
+
+async function boot() {
+  try {
+    const h = await api.health();
+    services = {
+      transcription: Boolean(h.services && h.services.transcription.ready),
+      language: Boolean(h.services && h.services.language.ready)
+    };
+  } catch { /* server unreachable: everything shows "key not set" */ }
+  voice.setServices(services);
+  showBanner();
+
+  onApiError((err) => {
+    if (err.code === 'key_not_set') {
+      if (err.service === 'Wispr Flow') services.transcription = false;
+      if (err.service === 'Sarvam AI') services.language = false;
+      voice.setServices(services);
+      showBanner();
+    }
+  });
+
+  window.addEventListener('hashchange', route);
+  if (!location.hash) location.hash = store.profile && store.profile.name ? '#/home' : '#/welcome';
+  else route();
+  reminderClock();
+  // Load browser voices early (Chrome fills the list asynchronously).
+  if (window.speechSynthesis) window.speechSynthesis.getVoices();
+}
+
+boot();

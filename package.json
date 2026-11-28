@@ -1,0 +1,19 @@
+{
+  "name": "saathi",
+  "version": "0.1.0",
+  "description": "Saathi: a voice-first companion that records doctor visits, confirms medicines and gives spoken reminders in Indian languages.",
+  "main": "server/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "NODE_ENV=test node --test test/server.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,138 @@
+// Home: next dose, today's list, what's coming up, the latest visit, and asking Saathi anything.
+import { render, esc, $, on, toast, explain, miniMic, setListening, SPEAKER_SVG, MIC_SVG } from '../ui.js';
+import { store } from '../store.js';
+import { voice } from '../voice.js';
+import { api } from '../api.js';
+import { dosesFor, nextDose, upcoming, todayIso, addMinutes, nowHHMM } from '../schedule.js';
+import { formatTime, formatDate, t, translateText } from '../i18n.js';
+import { showReminder } from './reminder.js';
+
+const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
+
+export function home({ go }) {
+  const p = store.profile;
+  const lang = p.lang || 'hi';
+  let reading = false;
+  let alive = true;
+
+  function draw() {
+    if (!alive) return;
+    const today = todayIso();
+    const doses = dosesFor(today);
+    const next = nextDose(today);
+    const latest = store.visits[0];
+    const ahead = upcoming(today).slice(0, 3);
+    const greeting = L(lang, `Namaste, ${p.name} ji`, `नमस्ते, ${p.name} जी`);
+
+    const nextCard = next
+      ? `<div class="card teal stack">
+          <p class="eyebrow">${esc(L(lang, 'Coming up', 'अगली दवा'))} · ${esc(formatTime(next.time, lang))}${next.status === 'snoozed' ? ' · ' + L(lang, 'snoozed', 'थोड़ी देर बाद') : ''}</p>
+          <h2>${esc(next.med.name)} ${esc(next.med.dose || '')}</h2>
+          <p class="sub">${esc(next.med.amount || '')} · ${esc(t('food_' + (next.med.food || 'after'), lang))}${next.med.purpose ? ' · ' + esc(next.med.purpose) : ''}</p>
+          <div class="grid2"><button class="btn pink" id="taken">${L(lang, 'Taken', 'ले ली')}</button>
+          <button class="btn ghost" id="later">${L(lang, 'Later', 'बाद में')}</button></div>
+        </div>`
+      : doses.length
+        ? `<div class="card teal"><h2>${L(lang, 'That’s everything for today!', 'आज की सारी दवाइयाँ हो गईं!')}</h2><p class="sub">${L(lang, `Well done, ${p.name} ji.`, `शाबाश, ${p.name} जी।`)}</p></div>`
+        : `<div class="card teal stack"><h2>${L(lang, 'No medicines yet', 'अभी कोई दवा नहीं')}</h2>
+           <p class="sub">${L(lang, 'Record your next doctor visit and I’ll set your reminders.', 'अगली बार डॉक्टर के पास जाएँ तो रिकॉर्ड कीजिए, मैं रिमाइंडर लगा दूँगी।')}</p></div>`;
+
+    const todayList = doses.length
+      ? `<div class="card"><p class="eyebrow">${L(lang, 'Today', 'आज')}</p>${doses.map((d) => {
+          const cls = d.status === 'taken' ? 'taken' : next && d.id === next.id ? 'next' : '';
+          const tag = d.status === 'taken' ? L(lang, 'Taken', 'ले ली') : d.status === 'missed' ? L(lang, 'Missed', 'छूट गई') : next && d.id === next.id ? L(lang, 'Next', 'अगली') : L(lang, 'Later', 'बाद में');
+          return `<div class="list-row"><span class="dot ${cls}"></span><span style="width:78px" class="small">${esc(formatTime(d.time, lang))}</span><span class="grow">${esc(d.med.name)}</span><b class="small">${esc(tag)}</b></div>`;
+        }).join('')}</div>` : '';
+
+    const aheadList = ahead.length
+      ? `<div class="card"><p class="eyebrow">${L(lang, 'Coming up', 'आने वाला')}</p>${ahead.map((a) => `<div class="list-row"><span class="grow">${esc(a.kind === 'visit' ? L(lang, 'Next doctor visit', 'अगली बार डॉक्टर') : a.label)}</span><b class="small">${esc(a.date ? formatDate(a.date, lang) : '')}</b></div>`).join('')}</div>` : '';
+
+    const latestCard = latest
+      ? `<a class="card" href="#/visit/${esc(latest.id)}" style="text-decoration:none;display:block">
+          <p class="eyebrow">${L(lang, 'Latest visit', 'पिछली बार')} · ${esc(formatDate(latest.date, lang))}</p>
+          <p style="font-weight:700">${esc((latest.plan && latest.plan.complaint) || L(lang, 'Doctor visit', 'डॉक्टर से मुलाक़ात'))}</p>
+          <p class="small">${latest.plan ? (latest.plan.medicines || []).length : 0} ${L(lang, 'medicines', 'दवाइयाँ')}${latest.plan && latest.plan.follow_up ? ' · ' + L(lang, 'next visit ', 'अगली बार ') + esc(formatDate(latest.plan.follow_up, lang)) : ''}</p>
+        </a>` : '';
+
+    render(`
+      <div class="row between">
+        <div><p class="small">${esc(formatDate(today, lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</p><h1 style="font-size:24px">${esc(greeting)}</h1></div>
+        <div class="row" style="gap:8px">
+          <button class="btn small ghost" id="read" aria-label="${L(lang, 'Read this aloud', 'पढ़कर सुनाओ')}" style="width:44px;height:44px;border-radius:50%;padding:0">${SPEAKER_SVG}</button>
+          <button class="mic sm" id="ask" aria-label="${L(lang, 'Ask Saathi', 'साथी से पूछें')}" style="width:44px;height:44px;position:relative">${MIC_SVG}</button>
+        </div>
+      </div>
+      ${nextCard}
+      ${todayList}
+      ${aheadList}
+      ${latestCard}
+      <div class="grow"></div>
+      <a class="btn primary big" href="#/record">${MIC_SVG.replace('<svg', '<svg width="24" height="24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"')} ${L(lang, 'Record my visit', 'डॉक्टर की बात रिकॉर्ड करें')}</a>
+      ${next ? `<button class="link" id="test" style="align-self:center">${L(lang, 'Try a reminder now', 'अभी रिमाइंडर सुनें')}</button>` : ''}
+    `);
+
+    const root = $('#screen');
+    on(root, '#taken', 'click', () => { mark(next, 'taken'); toast(t('taken', lang)); });
+    on(root, '#later', 'click', () => snooze(next));
+    on(root, '#read', 'click', () => readAloud(next, doses));
+    on(root, '#ask', 'click', askSheet);
+    on(root, '#test', 'click', () => showReminder(next, { onDone: draw }));
+  }
+
+  function mark(dose, status) {
+    store.setDose(todayIso(), dose.id, { status, at: new Date().toISOString() });
+    draw();
+  }
+
+  function snooze(dose) {
+    const snoozes = (dose.snoozes || 0) + 1;
+    const until = addMinutes(nowHHMM(), 10);
+    store.setDose(todayIso(), dose.id, { status: 'snoozed', snoozes, until });
+    toast(t('snoozed', lang, { time: formatTime(until, lang) }));
+    draw();
+  }
+
+  async function readAloud(next, doses) {
+    if (reading) { voice.stopSpeaking(); reading = false; return; }
+    reading = true;
+    const left = doses.filter((d) => d.status !== 'taken').length;
+    const en = next
+      ? `Your next medicine is ${next.med.name}, ${next.med.amount}, at ${formatTime(next.time, 'en')}. You have ${left} left today.`
+      : 'You have no more medicines today.';
+    const text = lang === 'hi'
+      ? (next ? `आपकी अगली दवा ${next.med.name} है, ${formatTime(next.time, 'hi')} बजे। आज ${left} दवाइयाँ बाकी हैं।` : 'आज की सारी दवाइयाँ हो गई हैं।')
+      : await translateText(en, lang);
+    await voice.speak(text, lang);
+    reading = false;
+  }
+
+  async function askSheet() {
+    const box = $('#overlay');
+    let ctl = new AbortController();
+    const close = () => { ctl.abort(); voice.stopSpeaking(); box.innerHTML = ''; };
+    const paint = (inner) => {
+      box.innerHTML = `<div class="sheet-bg"><div class="sheet">${inner}<button class="link" id="close">${L(lang, 'Close', 'बंद करें')}</button></div></div>`;
+      $('#close', box).addEventListener('click', close);
+    };
+    paint(`<p class="eyebrow" style="color:#fff">${L(lang, 'Ask me about your visits', 'अपनी डॉक्टर की बातों के बारे में पूछिए')}</p>
+      <div style="display:flex;justify-content:center">${miniMic('askmic')}</div>
+      <p class="status">${L(lang, 'Listening…', 'सुन रही हूँ…')}</p>
+      <p class="small" style="color:#fff">${L(lang, 'Try: “When do I go back to the doctor?”', 'जैसे: “डॉक्टर के पास फिर कब जाना है?”')}</p>`);
+    setListening('askmic', true);
+    try {
+      const r = await voice.hear({ lang, languages: [lang, 'en'], signal: ctl.signal });
+      if (!r || !r.text) { paint(`<p class="status">${esc(t('notHeard', lang))}</p>`); return; }
+      paint(`<p class="small" style="color:#fff">${L(lang, 'You asked', 'आपने पूछा')}: “${esc(r.text)}”</p><div class="spinner"></div>`);
+      const visits = store.visits.filter((v) => v.confirmed).map((v) => ({ date: v.date, plan: v.plan }));
+      const { answer } = await api.ask(r.text, visits, { name: p.name, meals: p.meals }, lang);
+      paint(`<p class="small" style="color:#fff">${L(lang, 'You asked', 'आपने पूछा')}: “${esc(r.text)}”</p><h2 lang="${lang}">${esc(answer)}</h2>`);
+      await voice.speak(answer, lang);
+    } catch (err) {
+      paint(`<p class="status">${esc(explain(err))}</p>`);
+    }
+  }
+
+  draw();
+  const refresh = setInterval(draw, 60000);
+  return () => { alive = false; clearInterval(refresh); voice.stopSpeaking(); $('#overlay').innerHTML = ''; };
+}

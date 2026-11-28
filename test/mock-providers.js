@@ -1,0 +1,61 @@
+// Stand-in for Wispr Flow and Sarvam AI, used only by tests.
+// Run: node test/mock-providers.js  (listens on MOCK_PORT, default 4999)
+import http from 'node:http';
+
+const answers = [
+  ['मेरा नाम लक्ष्मी है।', 'hi'],
+  ['शुगर और BP के लिए।', 'hi'], ['हाँ', 'hi'],
+  ['आठ बजे', 'hi'], ['हाँ', 'hi'],
+  ['एक बजे', 'hi'], ['हाँ', 'hi'],
+  ['साढ़े आठ बजे', 'hi'], ['हाँ', 'hi'],
+  ['दस बजे', 'hi'], ['हाँ', 'hi'],
+  ['मेरा बेटा रवि', 'hi'], ['हाँ', 'hi'],
+  ['हे साथी', 'hi'], ['हाँ', 'hi']
+];
+let n = 0;
+
+function reply(res, obj, status = 200) {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(obj));
+}
+
+function chatFor(system, user) {
+  if (system.includes('medical note-taker')) {
+    return JSON.stringify({ complaint: 'High sugar, dizziness at night', duration: '2 weeks', diagnosis: 'Diabetes', advice: 'Walk daily',
+      medicines: [{ name: 'Metformin', dose: '500 mg', amount: '1 tablet', meals: ['breakfast', 'dinner'], food: 'after', days: 30, purpose: 'Keeps sugar down', unclear: false },
+                  { name: 'Amlodipine', dose: null, amount: '1 tablet', meals: ['bedtime'], food: 'any', days: 30, purpose: 'For BP', unclear: true }],
+      tests: [{ name: 'HbA1c blood test', by: null }], follow_up: null });
+  }
+  if (system.includes('update one item')) return JSON.stringify({ dose: '5 mg', unclear: false });
+  if (system.includes('kind companion')) return 'आपकी अगली मुलाक़ात की तारीख़ अभी तय नहीं है।';
+  if (system.includes('asked their name')) return '<think>hmm</think>{"value":"Lakshmi","display":"लक्ष्मी"}';
+  if (system.includes('breakfast')) return '{"value":"08:00","display":"सुबह 8 बजे"}';
+  if (system.includes('lunch')) return '{"value":"13:00","display":"दोपहर 1 बजे"}';
+  if (system.includes('dinner')) return '{"value":"20:30","display":"रात 8:30"}';
+  if (system.includes('go to sleep')) return '{"value":"22:00","display":"रात 10 बजे"}';
+  if (system.includes('who in the family')) return '{"value":"Ravi (son)","display":"रवि (बेटा)"}';
+  if (system.includes('regularly see a doctor')) return '{"value":"Diabetes, high BP","display":"शुगर, BP"}';
+  return '{"value":"ok"}';
+}
+
+http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c; });
+  req.on('end', () => {
+    const b = body ? JSON.parse(body) : {};
+    if (req.url.includes('/dash/api')) {
+      if (!req.headers.authorization) return reply(res, { detail: 'no auth' }, 401);
+      const [text, lang] = answers[Math.min(n, answers.length - 1)];
+      n++;
+      return reply(res, { id: 'x', text: n > answers.length ? 'Doctor said take Metformin 500 after breakfast and dinner. Amlodipine at night.' : text, detected_language: lang, total_time: 100 });
+    }
+    if (!req.headers['api-subscription-key']) return reply(res, { error: { message: 'no key' } }, 403);
+    if (req.url === '/translate') return reply(res, { translated_text: `[${b.target_language_code}] ${b.input}`, source_language_code: 'en-IN' });
+    if (req.url === '/text-to-speech') return reply(res, { request_id: 'x', audios: [] });
+    if (req.url === '/v1/chat/completions') {
+      const m = b.messages || [];
+      return reply(res, { choices: [{ message: { role: 'assistant', content: chatFor(m[0].content, m[1].content) } }] });
+    }
+    reply(res, { error: 'nope' }, 404);
+  });
+}).listen(Number(process.env.MOCK_PORT) || 4999, () => console.log('mock providers up'));
