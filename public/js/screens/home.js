@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { dosesFor, nextDose, upcoming, todayIso, addMinutes, nowHHMM } from '../schedule.js';
 import { formatTime, formatDate, t, translateText, slotLabel, langPill } from '../i18n.js';
 import { showReminder } from './reminder.js';
+import { restartSample } from '../sample.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 // Toggle on the left, read-aloud and ask on the right, just below the greeting.
@@ -104,7 +105,7 @@ export function home({ go }) {
     on(root, '#read', 'click', () => readAloud(next, doses));
     on(root, '#ask', 'click', askSheet);
     on(root, '#test', 'click', () => showReminder(next, { onDone: draw }));
-    on(root, '[data-sample-restart]', 'click', () => { sessionStorage.setItem('saathi.restartSample', p.lang || 'hi'); go('#/welcome'); });
+    on(root, '[data-sample-restart]', 'click', () => { if (restartSample() === 'cleared') { toast(L(lang, 'Sample removed.', 'सैंपल हटा दिया।')); draw(); } });
   }
 
   function mark(dose, status) {

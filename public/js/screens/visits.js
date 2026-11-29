@@ -1,5 +1,6 @@
 // Visits: every visit, newest first; each opens its summary, transcript and recording.
 // Any of it can be read aloud or translated into the person's language.
+import { restartSample } from '../sample.js';
 import { render, esc, $, $$, on, toast, explain, SPEAKER_SVG, scriptRow, sampleBanner, SAMPLE_NOTE } from '../ui.js';
 import { store, loadAudio } from '../store.js';
 import { voice } from '../voice.js';
@@ -110,7 +111,7 @@ export function visitDetail({ id, go }) {
   }
 
   const onRestart = (e) => {
-    if (e.target.closest('[data-sample-restart]')) { sessionStorage.setItem('saathi.restartSample', v.language || lang); location.hash = '#/welcome'; }
+    if (e.target.closest('[data-sample-restart]') && restartSample() === 'cleared') location.hash = '#/visits';
   };
   document.getElementById('screen').addEventListener('click', onRestart);
   if (v.hasAudio) loadAudio(v.id).then((blob) => { if (blob) { s.audioUrl = URL.createObjectURL(blob); if (s.tab === 'audio') draw(); } });

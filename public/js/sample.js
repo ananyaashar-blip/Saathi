@@ -4,6 +4,7 @@
 import { store, saveAudio } from './store.js';
 import { todayIso } from './schedule.js';
 import { LANGS } from './i18n.js';
+import { setLanguage } from './localize.js';
 
 const NAMES = {
   en: 'Lakshmi', hi: 'लक्ष्मी', mr: 'लक्ष्मी', ne: 'लक्ष्मी', mai: 'लक्ष्मी', doi: 'लक्ष्मी', brx: 'लक्ष्मी', sa: 'लक्ष्मी', kok: 'लक्ष्मी',
@@ -81,7 +82,7 @@ export async function applySample(sample) {
   const T = sample.text;
   store.setProfile({
     name: sample.name, lang: sample.code, conditions: T['saved.conditions'], caregiver: T['saved.carer'],
-    meals: { ...SAMPLE_MEALS }, wakeWord: 'Hey Saathi', pace: 0.9, sample: true, setupIncomplete: false,
+    meals: { ...SAMPLE_MEALS }, wakeWord: 'Hey Saathi', pace: 0.9, sample: true, sampleProfile: true, setupIncomplete: false,
     createdAt: new Date().toISOString()
   });
   const visit = sampleVisit(sample);
@@ -98,6 +99,24 @@ export async function applySample(sample) {
 export function clearSample() {
   for (const v of store.visits.filter((x) => x.sample)) store.removeVisit(v.id);
   if (store.profile) store.setProfile({ sample: false });
+}
+
+/**
+ * Restart sample: back to the untouched first screen, no language chosen.
+ * If the person set up their own profile and only added a sample visit, keep their profile
+ * and just remove the sample.
+ */
+export function restartSample() {
+  if (!store.profile || store.profile.sampleProfile) {
+    store.reset();
+    setLanguage('hi');           // the first screen is in English; stop translating it
+    document.documentElement.lang = 'en';
+    if (location.hash === '#/welcome') window.dispatchEvent(new HashChangeEvent('hashchange'));
+    else location.hash = '#/welcome';
+    return 'reset';
+  }
+  clearSample();
+  return 'cleared';
 }
 
 export function sampleFor(visit) { return visit && visit.sample ? cache[visit.language] || null : null; }

@@ -165,7 +165,16 @@ export function onboarding({ go, startAt = 'hello' }) {
       skipLabel: 'Skip · continue in Hindi',
       onSkip: () => { s.lang = 'hi'; skipToHome(); }
     }));
-    on(root, '[data-sample-restart]', 'click', () => s.sample && startSample(s.sample.code));
+    // Restart sample: back to the untouched first screen, no language chosen.
+    on(root, '[data-sample-restart]', 'click', () => {
+      run++; decide('pause'); voice.stopSpeaking();
+      Object.assign(s, { sample: null, stage: 'hello', phase: 'idle', on: false, lang: 'hi', fixedLang: false, name: '',
+        detectedText: '', i: 0, answer: null, answers: {}, question: '', tries: 0, queue: QUESTIONS.slice() });
+      if (store.profile && store.profile.sampleProfile) store.reset();
+      setLanguage('hi');
+      document.documentElement.lang = 'en';
+      draw();
+    });
     on(root, '#again', 'click', () => decide('again'));
     on(root, '#yes', 'click', () => decide('yes'));
     on(root, '#finish', 'click', finish);
@@ -451,8 +460,6 @@ export function onboarding({ go, startAt = 'hello' }) {
   }
 
   draw();
-  const restart = sessionStorage.getItem('saathi.restartSample');
-  if (restart) { sessionStorage.removeItem('saathi.restartSample'); startSample(restart); }
   return () => { alive = false; run++; decide('pause'); };
 }
 
