@@ -187,7 +187,7 @@ export async function romanize(texts) {
   for (let i = 0; i < texts.length; i += 40) {
     const batch = texts.slice(i, i + 40);
     const reply = await chat({
-      system: 'Romanize each string into simple, everyday Latin letters, the way people in India type the language on WhatsApp (e.g. "आप कैसे हैं?" -> "aap kaise hain?"). Do not translate. Keep numbers, punctuation and any English words unchanged. Reply with only a JSON array of strings in the same order.',
+      system: 'Romanize each string into simple, everyday Latin letters, the way people in India type the language on WhatsApp (e.g. "आप कैसे हैं?" -> "aap kaise hain?"). Do not translate. Keep numbers, punctuation and any English words unchanged, and write English loanwords that appear in Indian script with their correct English spelling (e.g. "सैंपल" -> "sample", "सेटअप" -> "setup", "डॉक्टर" -> "doctor", "रिमाइंडर" -> "reminder"). Reply with only a JSON array of strings in the same order.',
       user: JSON.stringify(batch),
       maxTokens: 4096,
       temperature: 0

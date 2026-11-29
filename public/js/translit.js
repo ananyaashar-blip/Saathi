@@ -138,12 +138,33 @@ function capitalise(s) {
   return s.replace(/(^\s*|[.?!।]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase());
 }
 
+import { LOANWORDS } from './loanwords.js';
+
+/**
+ * English words written in an Indian script ("सैंपल", "டாக்டர்") back to correct English
+ * ("sample", "doctor"). Also catches a word with a short ending attached (டாக்டர்கிட்ட -> doctorகிட்ட).
+ */
+export function restoreEnglish(text, lang = 'hi') {
+  const maps = [LOANWORDS[lang], lang !== 'hi' ? LOANWORDS.hi : null].filter(Boolean);
+  if (!maps.length) return String(text || '');
+  // Invisible joiners (common in Telugu, Kannada, Malayalam) would stop a match; they don't matter in Latin letters.
+  return String(text || '').replace(/[\u200c\u200d]/g, '').replace(/[^\s.,!?;:।॥“”"'‘’()\-–—/]+/g, (word) => {
+    for (const m of maps) if (m[word]) return m[word];
+    for (const m of maps) {
+      let best = '';
+      for (const k of Object.keys(m)) if (word.startsWith(k) && k.length > best.length && [...word].length - [...k].length <= 7) best = k;
+      if (best && [...best].length >= 3) return m[best] + word.slice(best.length);
+    }
+    return word;
+  });
+}
+
 /** Romanise one string. Text with no Indian script comes back unchanged. */
 export function romanizeOffline(text, lang = 'hi') {
-  const s = String(text || '');
+  const s = restoreEnglish(String(text || ''), lang);
   let out = s.replace(/[ऀ-෿]+(?:[\sऀ-෿.,?!।'"“”‘’-]*[ऀ-෿]+)*/g, (m) => brahmic(m, lang));
   out = out.replace(/[؀-ۿݐ-ݿ]+/g, (m) => arabic(m));
   out = out.replace(/[᱐-᱿]+/g, (m) => olchiki(m));
   out = out.replace(/[ꯀ-꯿]+/g, (m) => meetei(m));
-  return out === s ? s : capitalise(out);
+  return out === String(text || '') ? out : capitalise(out);
 }

@@ -57,7 +57,7 @@ All 22 scheduled languages plus English: Assamese, Bengali, Bodo, Dogri, Gujarat
   - Assamese and Manipuri use the Bengali voice.
   - Konkani uses the Marathi voice.
   - Text is first rewritten into a script that voice can read. Santali (Ol Chiki) and Manipuri (Meetei Mayek) are converted letter by letter.
-- **Script toggle (अ / Aa):** below every screen's header, it switches between the language's own script and everyday Latin letters ("आप कैसे हैं?" ↔ "aap kaise hain?"). It uses Sarvam's romanisation when available and a built-in converter otherwise, so it works without a key. Latin text is shown slightly smaller to sit evenly with the Indian scripts. Whenever Saathi is listening, a label beside it shows the language's name.
+- **Script toggle (अ / Aa):** below every screen's header, it switches between the language's own script and everyday Latin letters ("आप कैसे हैं?" ↔ "aap kaise hain?"). It uses Sarvam's romanisation when available and a built-in converter otherwise, so it works without a key. English words written in an Indian script (सैंपल, सेटअप, டாக்டர், নভেম্বর) come out in their correct English spelling (sample, setup, doctor, November), using a dictionary built for every language (`public/js/loanwords.js`). Latin text is shown slightly smaller to sit evenly with the Indian scripts. Whenever Saathi is listening, a label beside it shows the language's name.
 - **Type:** Noto Sans, with the matching Noto font for every Indian script.
 
 ## How it works
@@ -122,7 +122,7 @@ node scripts/build-samples.mjs mni        # just Manipuri
 FORCE=1 node scripts/build-samples.mjs ta # rebuild one language
 ```
 
-This needs `SARVAM_API_KEY` and `ffmpeg`. Lakshmi uses the `kavitha` voice, the doctor `shubh`, and Saathi `ishita`. Medicine names are kept in English in every language.
+This needs `SARVAM_API_KEY` and `ffmpeg`. The English-word dictionary for the toggle is rebuilt with `node scripts/build-loanwords.mjs`, then `scan-sample-loanwords.mjs`, `add-month-loanwords.mjs` and `clean-loanwords.mjs`. Lakshmi uses the `kavitha` voice, the doctor `shubh`, and Saathi `ishita`. Medicine names are kept in English in every language.
 
 ## API
 

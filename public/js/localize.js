@@ -6,7 +6,7 @@
 import { api } from './api.js';
 import { store } from './store.js';
 import { LANGS } from './i18n.js';
-import { romanizeOffline } from './translit.js';
+import { romanizeOffline, restoreEnglish } from './translit.js';
 
 // Indic scripts, Arabic (Urdu, Kashmiri, Sindhi), Ol Chiki (Santali), Meetei Mayek (Manipuri).
 const NATIVE = /[ऀ-෿؀-ۿݐ-ݿ᱐-᱿ꯀ-꯿]/;
@@ -119,7 +119,7 @@ async function fetchPending() {
     }
     const romList = [...new Set(rom)].filter((t) => getCache('rom', t) === undefined);
     if (romList.length) {
-      const { texts } = await api.romanize(romList);
+      const { texts } = await api.romanize(romList.map((t) => restoreEnglish(t, lang)));
       romList.forEach((t, k) => setCache('rom', t, texts[k] || t));
     }
   } catch {
