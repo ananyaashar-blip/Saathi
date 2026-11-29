@@ -47,6 +47,7 @@ export function onboarding({ go, startAt = 'hello' }) {
     tries: 0,
     question: '',
     showType: false,
+    keyNote: false,           // the key didn't work: stop here and point to the sample data
     sample: null              // sample data being played, if any
   };
   let run = 0;                // bumps to cancel a playing sample (restart, leave)
@@ -75,7 +76,10 @@ export function onboarding({ go, startAt = 'hello' }) {
     const afterName = s.stage === 'q' || (s.stage === 'hello' && s.detectedText);
     const skipBtn = s.stage === 'unknown' ? '<button class="link" id="skiplang">Skip for now</button>'
       : afterName ? `<button class="link" id="skip">${L(lang, 'Skip for now', 'अभी छोड़ें')}</button>` : '<span></span>';
-    top = `<p class="wordmark" data-keep>SAATHI</p>${s.stage !== 'done' ? `<div class="row between" style="width:100%;min-height:40px"><div class="dots" aria-label="Step ${step + 1} of ${total}">${dots}</div>
+    const keyNote = s.keyNote && !s.sample
+      ? `<div class="key-note" role="alert"><p><b>Voice isn’t available right now.</b> The Sarvam key isn’t working in this copy, so I can’t listen. You can try Saathi with sample data instead: a sample person, doctor visit and reminders, with voices built in.</p>
+          <button class="btn pink" id="keysample" type="button">Try with sample data</button></div>` : '';
+    top = `<p class="wordmark" data-keep>SAATHI</p>${keyNote}${s.stage !== 'done' ? `<div class="row between" style="width:100%;min-height:40px"><div class="dots" aria-label="Step ${step + 1} of ${total}">${dots}</div>
       ${skipBtn}</div>` : ''}${s.sample ? sampleBanner(L(lang, 'SAMPLE DATA', 'सैंपल डेटा'), L(lang, SAMPLE_NOTE, 'आवाज़ें और अनुवाद मशीन से बनाए गए हैं, इसलिए इनमें गलतियाँ हो सकती हैं। यह सिर्फ़ डेमो के लिए है।'), L(lang, 'Restart sample', 'सैंपल फिर से शुरू करें')) : ''}`;
     if (s.stage === 'unknown') {
       title = 'Sorry, I couldn’t tell which language that was.';
@@ -122,7 +126,7 @@ export function onboarding({ go, startAt = 'hello' }) {
       ? `<form id="typeform" class="row"><input class="text-input" id="typed" placeholder="${s.stage === 'hello' ? 'Type your name' : L(lang, 'Type your answer', 'अपना जवाब लिखें')}" autocomplete="off">
          <button class="btn primary" type="submit">OK</button></form>` : '';
 
-    const chips = s.stage === 'hello' && !s.detectedText && !s.on && !s.sample
+    const chips = s.stage === 'hello' && !s.detectedText && !s.on && !s.sample && !s.keyNote
       ? `<button class="link" id="pick">Try with sample data | 22 Indian Languages</button>` : '';
 
     const summary = s.stage === 'done'
@@ -179,6 +183,7 @@ export function onboarding({ go, startAt = 'hello' }) {
     on(root, '#yes', 'click', () => decide('yes'));
     on(root, '#finish', 'click', finish);
     on(root, '#pick', 'click', () => pickLanguage((code) => startSample(code), null, { sample: true }));
+    on(root, '#keysample', 'click', () => pickLanguage((code) => startSample(code), null, { sample: true }));
     const form = $('#typeform');
     if (form) form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -194,13 +199,16 @@ export function onboarding({ go, startAt = 'hello' }) {
     draw();
   }
 
+  // The key isn't working: say so at the top, offer the sample data, and go no further.
+  function stopForKey() {
+    decide('pause');
+    s.on = false; s.phase = 'idle'; s.showType = false; s.keyNote = true;
+    draw();
+  }
+
   async function start() {
-    try { await voice.openMic(); } catch (err) {
-      if (!voice.canHear) { s.showType = true; draw(); }
-      toast(explain(err));
-      if (voice.services.transcription) return;
-    }
-    if (!voice.canHear) { s.showType = true; toast('Live listening needs a Sarvam key, which isn’t available here. Try the sample data, or type your answers.', 6000); draw(); return; }
+    if (!voice.canHear) return stopForKey();
+    try { await voice.openMic(); } catch (err) { toast(explain(err)); return; }
     s.on = true;
     decision = null;
     if (s.stage === 'unknown') s.stage = 'hello';
@@ -217,8 +225,8 @@ export function onboarding({ go, startAt = 'hello' }) {
         onState: (st) => { if (st === 'thinking') { s.phase = 'thinking'; draw(); } }
       });
     } catch (err) {
+      if (err.code === 'key_unavailable' || err.code === 'key_not_set' || err.code === 'no_stt' || err.status === 402) { stopForKey(); decision = 'pause'; return null; }
       toast(explain(err));
-      if (err.code === 'key_not_set' || err.code === 'no_stt') { s.showType = true; s.on = false; s.phase = 'idle'; draw(); }
       return null;
     }
   }
@@ -410,6 +418,7 @@ export function onboarding({ go, startAt = 'hello' }) {
     if (mine !== run || !alive) return;
     if (sample.fallback) toast(`The ${LANGS[code] ? LANGS[code].name : ''} sample isn’t ready yet, so here’s the English one.`);
     Object.assign(s, {
+      keyNote: false,
       sample, lang: sample.code, fixedLang: true, name: sample.name, stage: 'hello', on: true, phase: 'listen',
       detectedText: '', i: 0, answer: null, answers: {}, question: '',
       queue: [QUESTIONS[0], QUESTIONS[1], FOLLOW_UP.lunch, QUESTIONS[2], QUESTIONS[3], QUESTIONS[4]]

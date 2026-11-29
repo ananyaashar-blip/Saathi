@@ -28,7 +28,9 @@ function showBanner() {
   // No key, or the key has run out of credits: live listening, voices and summaries are off.
   if (!services.language || !services.transcription) missing.push('Live listening, Saathi’s voice and visit summaries are off in this copy. Tap “Try with sample data” to see the full flow; its voices are built in.');
   const el = $('#banner');
-  el.hidden = missing.length === 0;
+  // Setup shows its own note when someone tries to talk, so the banner waits until after setup.
+  const inSetup = !store.profile || ['welcome', 'setup', ''].includes(currentRoute) && !(store.profile && store.profile.name && currentRoute === '');
+  el.hidden = missing.length === 0 || inSetup;
   el.innerHTML = missing.length ? `<b>Sarvam key not available.</b> ${missing.join(' ')}` : '';
 }
 
@@ -39,6 +41,7 @@ function route() {
   const [, page, id] = hash.split('/');
   const hasProfile = Boolean(store.profile && store.profile.name);
   currentRoute = page || '';
+  showBanner();
 
   // Keep Wispr's vocabulary in step with the medicines this person actually takes.
   voice.dictionary = store.visits.flatMap((v) => ((v.plan && v.plan.medicines) || []).map((m) => m.name));

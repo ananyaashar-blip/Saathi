@@ -215,3 +215,6 @@ p { margin: 0; line-height: 1.5; }
 /* Latin letters look larger than Indian scripts at the same size; scale them down a little. */
 html[data-script="latin"] #app { font-size-adjust: 0.46; }
 .sample-try { align-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid #BFDCE6; background: rgba(255,255,255,.7); color: var(--teal-text); font-size: 14px; font-weight: 600; text-decoration: none; }
+.key-note { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--pink-soft); border: 1px solid #F1D3F7; color: var(--plum); }
+.key-note p { font-size: 13.5px; line-height: 1.45; }
+.key-note b { font-weight: 600; }
