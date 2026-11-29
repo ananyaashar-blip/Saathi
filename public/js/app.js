@@ -25,11 +25,11 @@ function go(hash) {
 
 function showBanner() {
   const missing = [];
-  if (!services.language) missing.push('Sarvam AI (SARVAM_API_KEY): listening uses your browser’s speech recognition and voice; summaries and translation are off. Try the sample visit.');
-  else if (!services.transcription) missing.push('Listening has switched to your browser’s speech recognition.');
+  // No key, or the key has run out of credits: live listening, voices and summaries are off.
+  if (!services.language || !services.transcription) missing.push('Live listening, Saathi’s voice and visit summaries are off in this copy. Tap “Try with sample data” to see the full flow; its voices are built in.');
   const el = $('#banner');
   el.hidden = missing.length === 0;
-  el.innerHTML = missing.length ? `${services.language ? '' : 'Key not set: '}${missing.map((m) => `<div>• ${m}</div>`).join('')}` : '';
+  el.innerHTML = missing.length ? `<b>Sarvam key not available.</b> ${missing.join(' ')}` : '';
 }
 
 function route() {
@@ -104,6 +104,7 @@ async function boot() {
   });
 
   window.addEventListener('saathi-stt-switched', () => { services.transcription = false; showBanner(); });
+  window.addEventListener('saathi-key-unavailable', () => { services.transcription = false; services.language = false; voice.setServices(services); setEnabled(false); showBanner(); });
   window.addEventListener('hashchange', route);
   if (!location.hash) location.hash = store.profile && store.profile.name ? '#/home' : '#/welcome';
   else route();

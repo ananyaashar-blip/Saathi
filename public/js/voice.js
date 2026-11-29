@@ -1,6 +1,6 @@
 // Saathi's ears and voice.
-// Hearing: microphone -> 16 kHz WAV -> Sarvam AI (or Wispr Flow). With no key, the browser’s own
-// speech recognition is used where available (Chrome), so the app still works for a demo.
+// Hearing: microphone -> 16 kHz WAV -> Sarvam AI (or Wispr Flow). There's no browser fallback:
+// with no key (or no credits) the app says so and points to the sample data.
 // Speaking: Sarvam AI's Bulbul voices. If no Sarvam key, the browser's built-in voice.
 import { Mic, wavBase64, durationSeconds } from './audio.js';
 import { api } from './api.js';
@@ -19,9 +19,8 @@ export class Voice {
 
   setServices(s) { this.services = { ...this.services, ...s }; }
 
-  get browserCanHear() {
-    return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-  }
+  // Browser speech recognition is switched off on purpose: the prototype listens with Sarvam only.
+  get browserCanHear() { return false; }
 
   get canHear() {
     return this.services.transcription || this.browserCanHear;
@@ -116,12 +115,11 @@ export class Voice {
           dictionary: this.dictionary, userName: this.userName || undefined
         });
       } catch (err) {
-        // Out of credits, key missing, service down: carry on with the browser's recogniser.
-        if (this.browserCanHear && err.code !== 'offline') {
+        // Key missing or out of credits: stop listening and say why.
+        if (err.code === 'key_not_set' || err.status === 402 || /credit/i.test(err.message || '')) {
           this.services.transcription = false;
-          err.code = 'switched_to_browser';
-          err.message = 'I’ve switched to your phone’s own speech recognition. Please say that again.';
-          window.dispatchEvent(new Event('saathi-stt-switched'));
+          err.code = 'key_unavailable';
+          window.dispatchEvent(new Event('saathi-key-unavailable'));
         }
         throw err;
       }
@@ -131,10 +129,10 @@ export class Voice {
   }
 
   _browserHear({ lang = 'hi', signal, onState }) {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SR = null;
     if (!SR) {
-      const e = new Error('No speech recognition available. Add SARVAM_API_KEY to .env, or use Chrome.');
-      e.code = 'no_stt';
+      const e = new Error('Live listening needs a Sarvam key, which isn’t available here. Tap “Try with sample data” to see the full flow.');
+      e.code = 'key_unavailable';
       return Promise.reject(e);
     }
     return new Promise((resolve) => {

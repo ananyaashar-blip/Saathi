@@ -40,12 +40,12 @@ One key runs everything: **`SARVAM_API_KEY`** ([Sarvam AI](https://dashboard.sar
 
 | Variable | Used for | Without it |
 |---|---|---|
-| `SARVAM_API_KEY` | Listening (Saaras speech-to-text with language detection), Bulbul voices, translation (Mayura, and Sarvam-Translate for all 22 languages), and the Sarvam LLM (`sarvam-105b-conversations`) for summaries, setup answers, questions and Latin-letter versions of each screen | Listening and speaking use the browser's own speech; summaries, translation and the script toggle are off. **Sample data** still shows the full flow |
+| `SARVAM_API_KEY` | Listening (Saaras speech-to-text with language detection), Bulbul voices, translation (Mayura, and Sarvam-Translate for all 22 languages), and the Sarvam LLM (`sarvam-105b-conversations`) for summaries, setup answers, questions and Latin-letter versions of each screen | A note says the key isn't available: live listening, recording and summaries are off (Saathi's voice falls back to the browser's). **Sample data** still shows the full flow, and the script toggle still works |
 | `SARVAM_TTS_SPEAKER` (optional) | Saathi's voice. Default **`ishita`** (female); other female voices include `priya`, `ritu` and `kavya` | Uses `ishita` |
 | `SARVAM_CHAT_MODEL` (optional) | The LLM. Default `sarvam-105b-conversations` | Uses the default |
 | `WISPR_API_KEY` (optional) | [Wispr Flow](https://api-docs.wisprflow.ai) speech-to-text instead of Sarvam. Set `STT_PROVIDER=wispr` to prefer it | Not needed |
 
-If transcription fails while the app is running (for example, credits run out), Saathi switches to the phone's own speech recognition and keeps the visit recording. Keys stay on the server and are never sent to the browser.
+Listening uses Sarvam only; the browser's own speech recognition is deliberately not used. If the key is missing or runs out of credits, Saathi stops listening and shows a note pointing to the sample data. Keys stay on the server and are never sent to the browser.
 
 ## Languages
 
@@ -57,7 +57,7 @@ All 22 scheduled languages plus English: Assamese, Bengali, Bodo, Dogri, Gujarat
   - Assamese and Manipuri use the Bengali voice.
   - Konkani uses the Marathi voice.
   - Text is first rewritten into a script that voice can read. Santali (Ol Chiki) and Manipuri (Meetei Mayek) are converted letter by letter.
-- **Script toggle (अ / Aa):** below every screen's header, it switches between the language's own script and everyday Latin letters ("आप कैसे हैं?" ↔ "aap kaise hain?"). Whenever Saathi is listening, a label beside it shows which language it's using.
+- **Script toggle (अ / Aa):** below every screen's header, it switches between the language's own script and everyday Latin letters ("आप कैसे हैं?" ↔ "aap kaise hain?"). It uses Sarvam's romanisation when available and a built-in converter otherwise, so it works without a key. Latin text is shown slightly smaller to sit evenly with the Indian scripts. Whenever Saathi is listening, a label beside it shows the language's name.
 - **Type:** Noto Sans, with the matching Noto font for every Indian script.
 
 ## How it works
@@ -72,7 +72,7 @@ All 22 scheduled languages plus English: Assamese, Bengali, Bodo, Dogri, Gujarat
 5. **Read back and confirm.** Medicines are grouped into **one card per time of day** ("after breakfast · 8:15 am"). Each medicine shows a pill icon drawn to its shape, size and colour, plus its name, dose and how many to take. Fix anything by voice or by typing. Unclear medicines get **no reminder** until confirmed, or are marked "ask the doctor".
 6. **Spoken reminders.** Dose times come from your meal times (15 minutes after food, 15 before, or 30 minutes before bed), shown as am/pm. A reminder styled like a phone's home-screen notification speaks to you; answer "taken" or "later" by voice or with big buttons. Later snoozes 10 minutes, up to 3 times.
 7. **Home and visits.** Today's medicines appear as the same time-of-day cards. Each visit keeps its summary, transcript and audio, and everything can be read aloud or translated.
-8. **Ask anything.** "When do I go back to the doctor?" is answered only from your saved visits.
+8. **Ask anything.** Tap the circle, then ask, for example "When do I go back to the doctor?". Saathi shows your question, then answers only from your saved visits.
 
 Everything is stored **on the phone** (localStorage and IndexedDB). There is no account and no server database.
 
@@ -81,7 +81,7 @@ Everything is stored **on the phone** (localStorage and IndexedDB). There is no 
 - **Noise:** silence detection adapts to background noise; the browser's noise suppression and echo cancellation are on.
 - **Didn't catch that:** Saathi asks again kindly. After two misses it offers typing or tapping.
 - **Mixed languages:** speech-to-text gets the expected languages and common Indian medicine names as key terms.
-- **No key, no credits or no internet:** clear messages, and a fallback to the browser's speech. Recordings and transcripts are kept even if the summary fails.
+- **No key, no credits or no internet:** a clear note instead of a silent fallback, pointing to the sample data. Recordings and transcripts are kept even if the summary fails.
 
 ## Project layout
 
@@ -100,6 +100,7 @@ public/
   js/audio.js         Microphone, silence detection, 16 kHz WAV encoding
   js/voice.js         Hear (Sarvam, Wispr or browser), speak, play recorded clips
   js/localize.js      Translates screens and powers the script toggle
+  js/translit.js      Built-in romanisation for every Indian script (works offline)
   js/sample.js        Loads sample data and fills in the sample visit
   js/schedule.js      Dose times from meal times; what's due now
   js/i18n.js          Languages, Hindi and English text, am/pm times, yes/no/later detection

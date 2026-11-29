@@ -81,8 +81,8 @@ export function record({ go }) {
 
   async function start() {
     s.error = '';
-    if (!voice.services.transcription && !(window.SpeechRecognition || window.webkitSpeechRecognition)) {
-      s.error = L(lang, 'Sarvam AI key not set and this browser can’t listen. Add SARVAM_API_KEY to .env, use Chrome, or try the sample visit.', 'Sarvam AI की key नहीं है और ये ब्राउज़र सुन नहीं सकता। .env में SARVAM_API_KEY जोड़ें, Chrome इस्तेमाल करें, या नमूना मुलाक़ात चलाएँ।');
+    if (!voice.services.transcription) {
+      s.error = L(lang, 'Recording needs a Sarvam key, which isn’t available here. Try the sample visit below to see the full flow.', 'रिकॉर्डिंग के लिए Sarvam key चाहिए, जो यहाँ उपलब्ध नहीं है। पूरा फ़्लो देखने के लिए नीचे सैंपल मुलाक़ात आज़माएँ।');
       return draw();
     }
     try { await voice.openMic(); } catch (err) { s.error = explain(err); return draw(); }

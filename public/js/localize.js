@@ -6,6 +6,7 @@
 import { api } from './api.js';
 import { store } from './store.js';
 import { LANGS } from './i18n.js';
+import { romanizeOffline } from './translit.js';
 
 // Indic scripts, Arabic (Urdu, Kashmiri, Sindhi), Ol Chiki (Santali), Meetei Mayek (Manipuri).
 const NATIVE = /[ऀ-෿؀-ۿݐ-ݿ᱐-᱿ꯀ-꯿]/;
@@ -14,7 +15,9 @@ const HAND_WRITTEN = new Set(['hi', 'en']);   // these screens are already writt
 
 let lang = 'en';
 let mode = store.script;
-let enabled = false;                          // false when there's no Sarvam key
+let enabled = false;                          // false when there's no Sarvam key (or no credits)
+let romApi = true;                            // stop asking Sarvam to romanise once it has failed
+let trApi = true;                             // same for translating screen labels
 const seen = new WeakMap();                   // text node -> { src, out }
 const pending = { tr: new Set(), rom: new Set() };
 let timer = null;
@@ -41,14 +44,21 @@ function wantsTranslation(text, noTr, force) {
 // The text a node should show, or null if part of it is still being fetched.
 function render(src, noTr, force) {
   let text = src;
-  if (wantsTranslation(text, noTr, force)) {
-    const tr = getCache('tr', text.trim());
+  if (enabled && trApi && wantsTranslation(text, noTr, force)) {
+    let tr = getCache('tr', text.trim());
+    if (tr === text.trim() && !LATIN_WORD.test(LANGS[lang] ? LANGS[lang].native : '')) tr = undefined;   // a saved failure
     if (tr === undefined) { pending.tr.add(text.trim()); return null; }
     text = text.replace(text.trim(), tr);
   }
   if (mode === 'latin' && NATIVE.test(text)) {
-    const rom = getCache('rom', text.trim());
-    if (rom === undefined) { pending.rom.add(text.trim()); return null; }
+    // Sarvam's romanisation when we have it; until then (or without a key) the built-in one,
+    // so the toggle always works.
+    let rom = getCache('rom', text.trim());
+    if (rom !== undefined && NATIVE.test(rom)) rom = undefined;   // an old failed attempt was saved
+    if (rom === undefined) {
+      if (enabled && romApi) pending.rom.add(text.trim());
+      rom = romanizeOffline(text.trim(), lang);
+    }
     text = text.replace(text.trim(), rom);
   }
   return text;
@@ -60,7 +70,7 @@ function processNode(node) {
   if (!value || !value.trim()) return;
   let rec = seen.get(node);
   if (!rec || value !== rec.out) rec = { src: value, out: value };   // new text from the app
-  const out = enabled ? render(rec.src, keepEnglish(node.parentElement), Boolean(node.parentElement.closest('[data-tr]'))) : rec.src;
+  const out = render(rec.src, keepEnglish(node.parentElement), Boolean(node.parentElement.closest('[data-tr]')));
   if (out !== null && out !== value) node.nodeValue = out;
   rec.out = out !== null ? out : value;
   seen.set(node, rec);
@@ -72,7 +82,7 @@ function processAttributes(el) {
     const key = `data-src-${attr}`;
     const src = el.getAttribute(key) || el.getAttribute(attr);
     if (!el.hasAttribute(key)) el.setAttribute(key, src);
-    const out = enabled ? render(src, keepEnglish(el)) : src;
+    const out = render(src, keepEnglish(el));
     if (out !== null && out !== el.getAttribute(attr)) el.setAttribute(attr, out);
   }
 }
@@ -113,9 +123,10 @@ async function fetchPending() {
       romList.forEach((t, k) => setCache('rom', t, texts[k] || t));
     }
   } catch {
-    // No key or offline: cache the originals so we don't keep asking.
-    tr.forEach((t) => setCache('tr', t, t));
-    rom.forEach((t) => setCache('rom', t, t));
+    // No key, no credits or offline: don't remember the failure (it would stick); the built-in
+    // romanisation covers the toggle, and English labels stay English.
+    romApi = false;
+    trApi = false;
   }
   walk(root);
 }
@@ -138,6 +149,7 @@ export function setScript(m) {
 
 export function setEnabled(on) {
   enabled = Boolean(on);
+  if (enabled) { romApi = true; trApi = true; }
   updateToggle();
   walk(root);
 }
@@ -147,7 +159,7 @@ export function scriptMode() { return mode; }
 // Every screen draws its own toggle (just below its header); keep them all in step.
 function updateToggle() {
   const l = LANGS[lang];
-  const show = enabled && l && lang !== 'en';
+  const show = Boolean(l) && lang !== 'en';
   const seg = l ? (typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter().segment(l.native)][0].segment : l.native[0]) : '';
   document.querySelectorAll('[data-script-toggle]').forEach((btn) => {
     // Only write what changed: this runs from a MutationObserver, so a write would wake it again.

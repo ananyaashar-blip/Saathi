@@ -200,7 +200,7 @@ export function onboarding({ go, startAt = 'hello' }) {
       toast(explain(err));
       if (voice.services.transcription) return;
     }
-    if (!voice.canHear) { s.showType = true; toast('Speech recognition isn’t available here. You can type instead.'); draw(); return; }
+    if (!voice.canHear) { s.showType = true; toast('Live listening needs a Sarvam key, which isn’t available here. Try the sample data, or type your answers.', 6000); draw(); return; }
     s.on = true;
     decision = null;
     if (s.stage === 'unknown') s.stage = 'hello';
