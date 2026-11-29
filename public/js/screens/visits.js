@@ -3,7 +3,7 @@
 import { restartSample } from '../sample.js';
 import { render, esc, $, $$, on, toast, explain, SPEAKER_SVG, scriptRow, sampleBanner, SAMPLE_NOTE } from '../ui.js';
 import { store, loadAudio } from '../store.js';
-import { voice } from '../voice.js';
+import { voice, PLAYBACK_RATE } from '../voice.js';
 import { api } from '../api.js';
 import { formatDate, formatTime, t, LANGS, translateText } from '../i18n.js';
 import { doseTime } from '../schedule.js';
@@ -74,7 +74,7 @@ export function visitDetail({ id, go }) {
       body = `<div class="card stack">${lines.length ? lines.map((l) => `<div class="transcript-line"><p class="eyebrow">${esc(l.at)}${l.who ? ' · ' + esc(whoLabel(l.who)) : ''}</p><p>${esc(l.text)}</p></div>`).join('') : L(lang, 'No transcript saved.', 'कोई बातचीत सेव नहीं है।')}</div>`;
     } else {
       body = s.audioUrl
-        ? `<div class="card teal stack center"><p>${L(lang, 'Full recording', 'पूरी रिकॉर्डिंग')}</p>${v.sample ? `<p class="sample-note dark">${L(lang, 'Sample recording · the doctor’s and your voices are machine-generated, so there may be mistakes. For demo purposes only.', 'सैंपल रिकॉर्डिंग · डॉक्टर और आपकी आवाज़ें मशीन से बनाई गई हैं, इसलिए गलतियाँ हो सकती हैं। सिर्फ़ डेमो के लिए।')}</p>` : ''}<audio controls src="${s.audioUrl}" style="width:100%"></audio></div>`
+        ? `<div class="card teal stack center"><p>${L(lang, 'Full recording', 'पूरी रिकॉर्डिंग')}</p>${v.sample ? `<p class="sample-note dark">${L(lang, 'Sample recording · the doctor’s and your voices are machine-generated, so there may be mistakes. For demo purposes only.', 'सैंपल रिकॉर्डिंग · डॉक्टर और आपकी आवाज़ें मशीन से बनाई गई हैं, इसलिए गलतियाँ हो सकती हैं। सिर्फ़ डेमो के लिए।')}</p>` : ''}<audio controls src="${s.audioUrl}" style="width:100%" data-rate></audio></div>`
         : `<p class="card">${v.sample ? L(lang, 'The sample visit has no recording.', 'नमूना मुलाक़ात की रिकॉर्डिंग नहीं है।') : L(lang, 'No recording saved on this phone.', 'इस फ़ोन पर रिकॉर्डिंग सेव नहीं है।')}</p>`;
     }
     const tabs = [['summary', L(lang, 'Summary', 'सारांश')], ['transcript', L(lang, 'Transcript', 'पूरी बात')], ['audio', L(lang, 'Audio', 'ऑडियो')]];
@@ -92,6 +92,7 @@ export function visitDetail({ id, go }) {
       ${body}
       ${!v.confirmed && v.plan ? `<a class="btn pink" href="#/confirm/${esc(v.id)}">${L(lang, 'Check this visit', 'इस मुलाक़ात को जाँचें')}</a>` : ''}`);
     const root = $('#screen');
+    root.querySelectorAll('audio[data-rate]').forEach((a) => { a.preservesPitch = true; a.playbackRate = PLAYBACK_RATE; a.addEventListener('play', () => { a.playbackRate = PLAYBACK_RATE; }); });
     $$('[data-tab]', root).forEach((b) => b.addEventListener('click', () => { s.tab = b.dataset.tab; draw(); }));
     on(root, '#tr', 'click', async () => { s.busy = true; s.translated = !s.translated; await draw(); s.busy = false; draw(); });
     on(root, '#read', 'click', readAloud);

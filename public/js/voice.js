@@ -6,12 +6,16 @@ import { Mic, wavBase64, durationSeconds } from './audio.js';
 import { api } from './api.js';
 import { LANGS } from './i18n.js';
 
+// Everything Saathi plays (live voice, sample voices, recordings) runs this much faster.
+export const PLAYBACK_RATE = 1.15;
+
 export class Voice {
   constructor() {
     this.mic = new Mic();
     this.services = { transcription: false, language: false };
     this.pace = 0.9;
     this.audio = new Audio();
+    this.audio.preservesPitch = true;
     this.speaking = false;
     this.userName = '';
     this.dictionary = [];
@@ -76,6 +80,7 @@ export class Voice {
   _play(src) {
     return new Promise((resolve) => {
       this.audio.src = src;
+      this.audio.playbackRate = PLAYBACK_RATE;   // a little quicker than recorded; pitch is kept
       this.audio.onended = resolve;
       this.audio.onerror = resolve;
       this.audio.play().catch(resolve);
@@ -87,7 +92,7 @@ export class Voice {
       if (!window.speechSynthesis) return resolve();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = (LANGS[lang] || LANGS.hi).bcp;
-      u.rate = Math.max(0.6, this.pace);
+      u.rate = Math.max(0.6, this.pace) * PLAYBACK_RATE;
       const voice = window.speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
       if (voice) u.voice = voice;
       u.onend = resolve;
