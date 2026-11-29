@@ -1,6 +1,6 @@
 // Visits: every visit, newest first; each opens its summary, transcript and recording.
 // Any of it can be read aloud or translated into the person's language.
-import { render, esc, $, $$, on, toast, explain, SPEAKER_SVG, scriptRow } from '../ui.js';
+import { render, esc, $, $$, on, toast, explain, SPEAKER_SVG, scriptRow, sampleBanner, SAMPLE_NOTE } from '../ui.js';
 import { store, loadAudio } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
@@ -69,10 +69,11 @@ export function visitDetail({ id, go }) {
         : `<p class="card">${L(lang, 'No summary yet.', 'अभी सारांश नहीं है।')} <a href="#/confirm/${esc(v.id)}">${L(lang, 'Make one', 'बनाएँ')}</a></p>`;
     } else if (s.tab === 'transcript') {
       const lines = await Promise.all((v.transcript || []).map(async (l) => ({ ...l, text: await translated(l.text) })));
-      body = `<div class="card stack">${lines.length ? lines.map((l) => `<div class="transcript-line"><p class="eyebrow">${esc(l.at)}</p><p>${esc(l.text)}</p></div>`).join('') : L(lang, 'No transcript saved.', 'कोई बातचीत सेव नहीं है।')}</div>`;
+      const whoLabel = (w) => (w === 'doctor' ? L(lang, 'Doctor', 'डॉक्टर') : w === 'patient' ? L(lang, 'You', 'आप') : '');
+      body = `<div class="card stack">${lines.length ? lines.map((l) => `<div class="transcript-line"><p class="eyebrow">${esc(l.at)}${l.who ? ' · ' + esc(whoLabel(l.who)) : ''}</p><p>${esc(l.text)}</p></div>`).join('') : L(lang, 'No transcript saved.', 'कोई बातचीत सेव नहीं है।')}</div>`;
     } else {
       body = s.audioUrl
-        ? `<div class="card teal stack center"><p>${L(lang, 'Full recording', 'पूरी रिकॉर्डिंग')}</p><audio controls src="${s.audioUrl}" style="width:100%"></audio></div>`
+        ? `<div class="card teal stack center"><p>${L(lang, 'Full recording', 'पूरी रिकॉर्डिंग')}</p>${v.sample ? `<p class="sample-note dark">${L(lang, 'Sample recording · the doctor’s and your voices are machine-generated, so there may be mistakes. For demo purposes only.', 'सैंपल रिकॉर्डिंग · डॉक्टर और आपकी आवाज़ें मशीन से बनाई गई हैं, इसलिए गलतियाँ हो सकती हैं। सिर्फ़ डेमो के लिए।')}</p>` : ''}<audio controls src="${s.audioUrl}" style="width:100%"></audio></div>`
         : `<p class="card">${v.sample ? L(lang, 'The sample visit has no recording.', 'नमूना मुलाक़ात की रिकॉर्डिंग नहीं है।') : L(lang, 'No recording saved on this phone.', 'इस फ़ोन पर रिकॉर्डिंग सेव नहीं है।')}</p>`;
     }
     const tabs = [['summary', L(lang, 'Summary', 'सारांश')], ['transcript', L(lang, 'Transcript', 'पूरी बात')], ['audio', L(lang, 'Audio', 'ऑडियो')]];
@@ -81,6 +82,7 @@ export function visitDetail({ id, go }) {
       <div><p class="eyebrow">${esc(formatDate(v.date, lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
       <h1 style="font-size:23px">${esc((v.plan && v.plan.complaint) || L(lang, 'Doctor visit', 'डॉक्टर से मुलाक़ात'))}</h1></div>
       ${scriptRow()}
+      ${v.sample ? sampleBanner(L(lang, 'SAMPLE DATA', 'सैंपल डेटा'), L(lang, SAMPLE_NOTE, 'आवाज़ें और अनुवाद मशीन से बनाए गए हैं, इसलिए इनमें गलतियाँ हो सकती हैं। यह सिर्फ़ डेमो के लिए है।'), L(lang, 'Restart sample', 'सैंपल फिर से शुरू करें')) : ''}
       <div class="tabs" role="tablist">${tabs.map(([k, label]) => `<button role="tab" data-tab="${k}" aria-selected="${s.tab === k}">${esc(label)}</button>`).join('')}</div>
       <div class="grid2">
         <button class="btn ghost" id="read">${SPEAKER_SVG} ${s.reading ? L(lang, 'Stop', 'रोकें') : L(lang, 'Read aloud', 'पढ़कर सुनाओ')}</button>
@@ -107,7 +109,11 @@ export function visitDetail({ id, go }) {
     s.reading = false; draw();
   }
 
+  const onRestart = (e) => {
+    if (e.target.closest('[data-sample-restart]')) { sessionStorage.setItem('saathi.restartSample', v.language || lang); location.hash = '#/welcome'; }
+  };
+  document.getElementById('screen').addEventListener('click', onRestart);
   if (v.hasAudio) loadAudio(v.id).then((blob) => { if (blob) { s.audioUrl = URL.createObjectURL(blob); if (s.tab === 'audio') draw(); } });
   draw();
-  return () => { voice.stopSpeaking(); if (s.audioUrl) URL.revokeObjectURL(s.audioUrl); };
+  return () => { voice.stopSpeaking(); document.getElementById('screen').removeEventListener('click', onRestart); if (s.audioUrl) URL.revokeObjectURL(s.audioUrl); };
 }

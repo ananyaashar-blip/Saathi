@@ -102,3 +102,19 @@ test('script and translation helpers say the key is missing without one', async 
     server.close();
   }
 });
+
+test('every built sample has all its lines and recordings', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const dir = path.join(process.cwd(), 'public', 'samples');
+  const script = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'scripts', 'sample-script.json'), 'utf8'));
+  const keys = Object.keys(script.strings.en);
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+  assert.ok(files.includes('en.json') && files.includes('hi.json'));
+  for (const f of files) {
+    const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    for (const k of keys) assert.ok(s.text[k], `${f} is missing ${k}`);
+    for (const [k, url] of Object.entries(s.audio)) assert.ok(fs.existsSync(path.join(process.cwd(), 'public', url)), `${f} ${k} audio missing`);
+    for (const m of ['Metformin', 'Glimepiride', 'Amlodipine']) assert.ok(Object.values(s.text).join(' ').includes(m), `${f} lost ${m}`);
+  }
+});

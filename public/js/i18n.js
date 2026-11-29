@@ -42,6 +42,7 @@ const S = {
   q_breakfast: { en: 'And what time do you usually have breakfast?', hi: 'और नाश्ता आमतौर पर कितने बजे करते हैं?' },
   q_lunch: { en: 'And lunch, around what time?', hi: 'और दोपहर का खाना, लगभग कितने बजे?' },
   q_dinner: { en: 'And dinner, around what time?', hi: 'और रात का खाना, लगभग कितने बजे?' },
+  q_encourage: { en: 'Eating three meals a day keeps you healthier, especially with your medicines. Could you try a little something at {meal}, like fruit or a roti?', hi: 'दिन में तीन बार खाना सेहत के लिए अच्छा है, खासकर दवाइयों के साथ। {meal} में थोड़ा-सा कुछ, जैसे फल या एक रोटी, खाने की कोशिश करेंगी?' },
   q_sleep: { en: 'What time do you usually go to bed?', hi: 'आप आमतौर पर कितने बजे सोने जाते हैं?' },
   q_carer: { en: 'Who usually takes care of you?', hi: 'आपकी देखभाल आमतौर पर कौन करता है?' },
   q_wake: { en: 'Last one! When you need me, just say “Hey Saathi”. Shall we try it now?', hi: 'आख़िरी सवाल! जब भी मेरी ज़रूरत हो, बस “हे साथी” कहिए। एक बार कहकर देखें?' },

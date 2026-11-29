@@ -1,5 +1,6 @@
 // Profile: everything Saathi remembers, editable by touch or just by saying it.
-import { render, esc, $, on, toast, explain, miniMic, setListening, scriptRow } from '../ui.js';
+import { render, esc, $, on, toast, explain, miniMic, setListening, scriptRow, SAMPLE_NOTE } from '../ui.js';
+import { loadSample, applySample, clearSample } from '../sample.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
@@ -47,12 +48,29 @@ export function profile({ go, services }) {
         <p class="small">Sarvam AI (${L(lang, 'voice, translation, summaries', 'आवाज़, अनुवाद, सारांश')}): <b>${services.language ? L(lang, 'ready', 'तैयार') : L(lang, 'key not set', 'key नहीं है')}</b></p>
         ${'Notification' in window && Notification.permission !== 'granted' ? `<button class="btn ghost small" id="notify" type="button">${L(lang, 'Allow reminder notifications', 'रिमाइंडर नोटिफ़िकेशन चालू करें')}</button>` : ''}
       </div>
+      <div class="card stack">
+        <p class="eyebrow">${L(lang, 'Sample data', 'सैंपल डेटा')}</p>
+        <p class="small">${L(lang, 'Fill in a made-up doctor visit in your language, to try Saathi out.', 'अपनी भाषा में एक बनाई हुई डॉक्टर की मुलाक़ात भर दें, ताकि साथी को आज़मा सकें।')}</p>
+        <p class="sample-note">${L(lang, SAMPLE_NOTE, 'आवाज़ें और अनुवाद मशीन से बनाए गए हैं, इसलिए इनमें गलतियाँ हो सकती हैं। यह सिर्फ़ डेमो के लिए है।')}</p>
+        <div class="grid2"><button class="btn primary small" id="loadsample" type="button">${L(lang, 'Load a sample visit', 'सैंपल मुलाक़ात भरें')}</button>
+          <button class="btn ghost small" id="clearsample" type="button">${L(lang, 'Remove sample', 'सैंपल हटाएँ')}</button></div>
+      </div>
       <div class="row between"><a class="link" href="#/setup">${L(lang, 'Redo setup', 'सेटअप फिर से')}</a><button class="link" id="reset" type="button" style="color:var(--plum)">${L(lang, 'Reset app', 'ऐप रीसेट करें')}</button></div>`);
     setListening('pmic', listening);
 
     const root = $('#screen');
     $('#pform').addEventListener('change', save);
     on(root, '#pmic', 'click', byVoice);
+    on(root, '#loadsample', 'click', async () => {
+      const sample = await loadSample(lang);
+      const keep = { ...store.profile };
+      await applySample(sample);
+      // Keep their own details; only the visit is sample.
+      store.setProfile({ name: keep.name, lang: keep.lang, conditions: keep.conditions, caregiver: keep.caregiver, meals: keep.meals, sample: true });
+      toast(L(lang, 'Sample visit added.', 'सैंपल मुलाक़ात भर दी गई।'));
+      draw();
+    });
+    on(root, '#clearsample', 'click', () => { clearSample(); toast(L(lang, 'Sample data removed.', 'सैंपल डेटा हटा दिया।')); draw(); });
     on(root, '#notify', 'click', () => Notification.requestPermission().then(draw));
     on(root, '#reset', 'click', () => {
       if (window.confirm(L(lang, 'Delete everything Saathi has saved on this phone?', 'इस फ़ोन पर साथी का सब कुछ मिटा दें?'))) { store.reset(); go('#/welcome'); }

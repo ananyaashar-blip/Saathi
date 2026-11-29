@@ -1,5 +1,5 @@
 // Home: next dose, today's list, what's coming up, the latest visit, and asking Saathi anything.
-import { render, esc, $, on, toast, explain, miniMic, setListening, SPEAKER_SVG, MIC_SVG, pillIcon, scriptRow } from '../ui.js';
+import { render, esc, $, on, toast, explain, miniMic, setListening, SPEAKER_SVG, MIC_SVG, pillIcon, scriptRow, sampleBanner, SAMPLE_NOTE } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
@@ -29,7 +29,7 @@ export function home({ go }) {
     const nextCard = next
       ? `<div class="card teal stack">
           <p class="eyebrow">${esc(L(lang, 'Coming up', 'अगली दवा'))} · ${esc(formatTime(next.time, lang))}${next.status === 'snoozed' ? ' · ' + L(lang, 'snoozed', 'थोड़ी देर बाद') : ''}</p>
-          <h2>${esc(next.med.name)} ${esc(next.med.dose || '')}</h2>
+          <h2 data-notr>${esc(next.med.name)} ${esc(next.med.dose || '')}</h2>
           <p class="sub"><span data-tr>${esc(next.med.amount || '')}</span> · ${esc(t('food_' + (next.med.food || 'after'), lang))}${next.med.purpose ? ' · <span data-tr>' + esc(next.med.purpose) + '</span>' : ''}</p>
           <div class="grid2"><button class="btn pink" id="taken">${L(lang, 'Taken', 'ले ली')}</button>
           <button class="btn ghost" id="later">${L(lang, 'Later', 'बाद में')}</button></div>
@@ -82,6 +82,13 @@ export function home({ go }) {
           <button class="btn small ghost round-btn" id="read" aria-label="${L(lang, 'Read this aloud', 'पढ़कर सुनाओ')}">${SPEAKER_SVG}</button>
           <button class="mic sm round-btn" id="ask" aria-label="${L(lang, 'Ask Saathi', 'साथी से पूछें')}" style="position:relative">${MIC_SVG}</button>
         </span>`)}
+      ${p.sample ? sampleBanner(L(lang, 'SAMPLE DATA', 'सैंपल डेटा'), L(lang, SAMPLE_NOTE, 'आवाज़ें और अनुवाद मशीन से बनाए गए हैं, इसलिए इनमें गलतियाँ हो सकती हैं। यह सिर्फ़ डेमो के लिए है।'), L(lang, 'Restart sample', 'सैंपल फिर से शुरू करें')) : ''}
+      ${p.setupIncomplete ? `<div class="card stack" style="border-color:#8FC0D0">
+          <div class="row"><span class="pill-box" style="width:36px;height:36px;background:var(--teal-soft)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F6278" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+            <b class="grow">${L(lang, 'Complete your information', 'अपनी जानकारी पूरी करें')}</b></div>
+          <p class="small">${L(lang, 'Telling me when you eat and sleep lets me set medicine reminders at the right times. It only takes two minutes.', 'खाने और सोने का समय बताने से मैं दवाइयों के रिमाइंडर सही समय पर लगा पाऊँगी। बस दो मिनट लगेंगे।')}</p>
+          <a class="btn primary" href="#/setup">${L(lang, 'Finish setup', 'सेटअप पूरा करें')}</a>
+        </div>` : ''}
       ${nextCard}
       ${todayList}
       ${aheadList}
@@ -97,6 +104,7 @@ export function home({ go }) {
     on(root, '#read', 'click', () => readAloud(next, doses));
     on(root, '#ask', 'click', askSheet);
     on(root, '#test', 'click', () => showReminder(next, { onDone: draw }));
+    on(root, '[data-sample-restart]', 'click', () => { sessionStorage.setItem('saathi.restartSample', p.lang || 'hi'); go('#/welcome'); });
   }
 
   function mark(dose, status) {

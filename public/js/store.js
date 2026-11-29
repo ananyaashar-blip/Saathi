@@ -34,6 +34,13 @@ export const store = {
   addVisit(v) { state.visits = [v, ...state.visits.filter((x) => x.id !== v.id)]; save(); },
   updateVisit(id, patch) { state.visits = state.visits.map((v) => (v.id === id ? { ...v, ...patch } : v)); save(); },
   visit(id) { return state.visits.find((v) => v.id === id); },
+  removeVisit(id) {
+    state.visits = state.visits.filter((v) => v.id !== id);
+    for (const day of Object.keys(state.doseLog)) {
+      for (const k of Object.keys(state.doseLog[day])) if (k.startsWith(id + ':')) delete state.doseLog[day][k];
+    }
+    save();
+  },
 
   dayLog(date) { return state.doseLog[date] || {}; },
   setDose(date, doseId, entry) {

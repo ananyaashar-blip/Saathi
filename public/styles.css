@@ -201,3 +201,13 @@ p { margin: 0; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Sample data */
+.sample-banner { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: var(--pink-soft); border: 1px solid #F1D3F7; color: var(--plum); text-align: left; width: 100%; }
+.sample-banner svg { flex-shrink: 0; margin-top: 2px; }
+.sample-banner p { font-size: 12.5px; line-height: 1.45; }
+.sample-banner b { font-weight: 600; letter-spacing: .5px; }
+.sample-restart { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 8px 4px 0; border: none; background: transparent; color: var(--plum); font-size: 13px; font-weight: 600; }
+.sample-note { font-size: 12.5px; line-height: 1.45; padding: 9px 12px; border-radius: 12px; background: var(--pink-soft); color: var(--plum); }
+.sample-note.dark { background: rgba(252,227,255,.16); color: #FCE3FF; }
+.encourage { border-color: #E4B7EC; }

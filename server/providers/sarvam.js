@@ -3,6 +3,7 @@
 import { KeyNotSetError, ProviderError } from './errors.js';
 import { toSarvam, lang as langInfo, MAYURA, languageName } from '../languages.js';
 import { olChikiToDevanagari } from '../olchiki.js';
+import { meeteiToBengali } from '../meetei.js';
 
 const BASE = process.env.SARVAM_API_URL || 'https://api.sarvam.ai';
 // sarvam-105b-conversations answers in about a second with no long reasoning step, which suits
@@ -216,11 +217,12 @@ export async function translateBatch(texts, target) {
   return out;
 }
 
-export async function speak({ text, language, pace = 0.9 }) {
+export async function speak({ text, language, pace = 0.9, speaker, sampleRate = 22050 }) {
   // Bulbul speaks 10 Indian languages + English; the others borrow the closest voice.
   const info = langInfo(language) || langInfo('hi');
   let spoken = text;
   if (info.code === 'sat') spoken = olChikiToDevanagari(text);
+  else if (info.code === 'mni') spoken = meeteiToBengali(text);
   else if (info.voiceScript) {
     try { spoken = await toScript(text, info.voiceScript, info.code); } catch { /* speak as is */ }
   }
@@ -233,10 +235,10 @@ export async function speak({ text, language, pace = 0.9 }) {
       language_code: toSarvam(voiceLang),
       model: TTS_MODEL,
       pace: Math.min(2, Math.max(0.5, Number(pace) || 0.9)),
-      speech_sample_rate: 22050,
+      speech_sample_rate: sampleRate,
       output_audio_codec: 'mp3'
     };
-    if (TTS_SPEAKER) body.speaker = TTS_SPEAKER;
+    if (speaker || TTS_SPEAKER) body.speaker = speaker || TTS_SPEAKER;
     let r;
     try {
       r = await call('/text-to-speech', body);

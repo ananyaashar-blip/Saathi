@@ -6,6 +6,7 @@ import { voice } from '../voice.js';
 import { api } from '../api.js';
 import { tl, t, intentOf, formatTime, translateText, langPill } from '../i18n.js';
 import { todayIso, addMinutes, nowHHMM } from '../schedule.js';
+import { loadSample } from '../sample.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 let open = false;
@@ -66,9 +67,13 @@ export function showReminder(dose, { onDone } = {}) {
     q('#rmic') && q('#rmic').addEventListener('click', listenLoop);
   }
 
-  async function say(text) {
+  // The sample's lunch tablet has recorded reminder lines; play those instead of generating speech.
+  let sample = null;
+  const sampleLine = (key) => (sample ? { text: sample.text[key], clip: sample.audio[key] } : null);
+
+  async function say(text, clip) {
     line = text;
-    const s = voice.speak(text, lang);
+    const s = clip ? voice.playClip(clip) : voice.speak(text, lang);
     paint();
     await s;
     paint();
@@ -81,7 +86,8 @@ export function showReminder(dose, { onDone } = {}) {
     if (what === 'taken') {
       store.setDose(today, dose.id, { status: 'taken', at: new Date().toISOString() });
       mode = 'taken';
-      await say(await tl('taken', lang));
+      const sl = sampleLine('remind.taken');
+      await (sl ? say(sl.text, sl.clip) : say(await tl('taken', lang)));
       return;
     }
     if (what === 'later') {
@@ -90,7 +96,8 @@ export function showReminder(dose, { onDone } = {}) {
       store.setDose(today, dose.id, { status: snoozes > 3 ? 'missed' : 'snoozed', snoozes, until });
       mode = 'snoozed';
       const care = p.caregiver || L(lang, 'your family', 'परिवार');
-      await say(snoozes >= 3 ? await tl('lastSnooze', lang, { care }) : await tl('snoozed', lang, { time: formatTime(until, lang) }));
+      const sl = snoozes < 3 && sampleLine('remind.later');
+      await (sl ? say(sl.text, sl.clip) : say(snoozes >= 3 ? await tl('lastSnooze', lang, { care }) : await tl('snoozed', lang, { time: formatTime(until, lang) })));
       setTimeout(close, 1500);
       return;
     }
@@ -98,7 +105,8 @@ export function showReminder(dose, { onDone } = {}) {
       mode = 'why';
       const purpose = dose.med.purpose || 'what your doctor prescribed';
       const en = `${dose.med.name} is ${purpose.toLowerCase().startsWith('for') || purpose.toLowerCase().startsWith('keeps') ? '' : 'for '}${purpose.toLowerCase()}. Take ${dose.med.amount || 'it'} ${t('food_' + (dose.med.food || 'after'), 'en')}.`;
-      await say(lang === 'en' ? en : await translateText(en, lang));
+      const sl = sampleLine('remind.why');
+      await (sl ? say(sl.text, sl.clip) : say(lang === 'en' ? en : await translateText(en, lang)));
       mode = 'ring';
       paint();
       listenLoop();
@@ -126,12 +134,15 @@ export function showReminder(dose, { onDone } = {}) {
 
   (async () => {
     const vars = { name: p.name || '', med: dose.med.name, amount: dose.med.amount || '', food: t('food_' + (dose.med.food || 'after'), lang) };
-    line = await tl(dose.snoozes ? 'remindAgain' : 'remind', lang, vars);
+    const visit = store.visit(dose.visitId);
+    if (visit && visit.sample && /glimepiride/i.test(dose.med.name)) { try { sample = await loadSample(visit.language); } catch { sample = null; } }
+    const due = !dose.snoozes && sampleLine('remind.due');
+    line = due ? due.text : await tl(dose.snoozes ? 'remindAgain' : 'remind', lang, vars);
     paint();
     if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
       try { new Notification('Saathi', { body: line }); } catch { /* ignore */ }
     }
-    await say(line);
+    await say(line, due ? due.clip : null);
     listenLoop();
   })();
 }

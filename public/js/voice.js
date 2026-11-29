@@ -61,6 +61,19 @@ export class Voice {
     }
   }
 
+  /** Play a recorded clip (the sample data's voices). Resolves when it ends. */
+  async playClip(url) {
+    if (!url) return;
+    this.stopSpeaking();
+    this.speaking = true;
+    this.mic.muted = true;
+    try { await this._play(url); }
+    finally {
+      this.speaking = false;
+      setTimeout(() => { if (!this.speaking) this.mic.muted = false; }, 250);
+    }
+  }
+
   _play(src) {
     return new Promise((resolve) => {
       this.audio.src = src;
