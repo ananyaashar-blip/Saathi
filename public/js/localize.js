@@ -131,6 +131,7 @@ export function setLanguage(code) {
 export function setScript(m) {
   mode = m === 'latin' ? 'latin' : 'native';
   store.setScript(mode);
+  document.documentElement.dataset.script = mode;
   updateToggle();
   walk(root);
 }
@@ -164,6 +165,7 @@ function updateToggle() {
 
 export function startLocalizer(el) {
   root = el;
+  document.documentElement.dataset.script = mode;
   document.addEventListener('click', (e) => {
     if (e.target.closest && e.target.closest('[data-script-toggle]')) setScript(mode === 'latin' ? 'native' : 'latin');
   });

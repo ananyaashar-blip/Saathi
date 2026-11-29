@@ -205,7 +205,7 @@ export async function translateBatch(texts, target) {
   for (let i = 0; i < texts.length; i += 40) {
     const batch = texts.slice(i, i + 40);
     const reply = await chat({
-      system: `Translate each English string into simple, warm, everyday ${languageName(target)} as an app for older patients would say it, in its usual native script. Keep medicine names, numbers, times and placeholders like {name} unchanged. Reply with only a JSON array of strings in the same order.`,
+      system: `Translate each English string into simple, warm, everyday ${languageName(target)} as an app for older patients would say it, in its usual native script. Keep medicine names, numbers, times and placeholders like {name} unchanged. Always translate "sample" as the English word "sample" written in the native script (never "dummy" or a word meaning fake). Reply with only a JSON array of strings in the same order.`,
       user: JSON.stringify(batch),
       maxTokens: 4096,
       temperature: 0.1

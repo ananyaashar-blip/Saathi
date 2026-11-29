@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { wavBase64, wavBlob } from '../audio.js';
 import { tl, LANGS, langPill } from '../i18n.js';
 import { todayIso } from '../schedule.js';
-import { demoVisit } from '../demo.js';
+import { loadSample, addSampleVisit } from '../sample.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 const CHUNK_SECONDS = 25; // at most; chunks end at a pause. Sarvam's REST limit is 30 seconds
@@ -37,7 +37,8 @@ export function record({ go }) {
           ${s.error ? `<p class="chip plum">${esc(s.error)}</p>` : ''}
         </div>
         <button class="btn pink big" id="start">${L(lang, 'Start recording', 'रिकॉर्डिंग शुरू करें')}</button>
-        <button class="link" id="demo" style="align-self:center">${L(lang, 'No doctor nearby? Use a sample visit', 'डॉक्टर पास नहीं? एक नमूना मुलाक़ात चलाएँ')}</button>`);
+        <button class="sample-try" id="demo" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-14 9V3z"/></svg>${L(lang, 'Or try a sample visit', 'या सैंपल मुलाक़ात से आज़माएँ')}</button>
+        <p class="small" style="text-align:center;margin-top:-6px">${L(lang, 'Sample voices are machine-generated · for demo only', 'सैंपल आवाज़ें मशीन से बनी हैं · सिर्फ़ डेमो के लिए')}</p>`);
       const root = $('#screen');
       on(root, '#start', 'click', start);
       on(root, '#demo', 'click', useDemo);
@@ -192,11 +193,11 @@ export function record({ go }) {
   }
 
   async function useDemo() {
-    const d = demoVisit();
-    s.visitId = uid();
-    store.addVisit({ id: s.visitId, date: todayIso(), transcript: d.transcript, plan: d.plan, confirmed: false, hasAudio: false, sample: true, createdAt: new Date().toISOString() });
-    toast(L(lang, 'Sample visit loaded.', 'नमूना मुलाक़ात खुल गई।'));
-    go(`#/confirm/${s.visitId}`);
+    const sample = await loadSample(lang);
+    const visit = await addSampleVisit(sample);
+    if (store.profile) store.setProfile({ sample: true });
+    toast(L(lang, 'Sample visit added.', 'सैंपल मुलाक़ात खुल गई।'));
+    go(`#/confirm/${visit.id}`);
   }
 
   draw();

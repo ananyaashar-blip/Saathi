@@ -211,3 +211,7 @@ p { margin: 0; line-height: 1.5; }
 .sample-note { font-size: 12.5px; line-height: 1.45; padding: 9px 12px; border-radius: 12px; background: var(--pink-soft); color: var(--plum); }
 .sample-note.dark { background: rgba(252,227,255,.16); color: #FCE3FF; }
 .encourage { border-color: #E4B7EC; }
+
+/* Latin letters look larger than Indian scripts at the same size; scale them down a little. */
+html[data-script="latin"] #app { font-size-adjust: 0.46; }
+.sample-try { align-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid #BFDCE6; background: rgba(255,255,255,.7); color: var(--teal-text); font-size: 14px; font-weight: 600; text-decoration: none; }

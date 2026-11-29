@@ -86,9 +86,11 @@ export function pickLanguage(onPick, current, opts = {}) {
       <div class="lang-grid">${Object.entries(LANGS).map(([code, l]) => `
         <button class="lang-opt${code === current ? ' on' : ''}" data-code="${code}" lang="${code}" data-keep>
           <b dir="auto">${esc(l.native)}</b><span>${esc(l.name)}</span></button>`).join('')}</div>
+      ${opts.skipLabel ? `<button class="btn ghost" id="langskip" data-keep style="border-color:rgba(255,255,255,.55);color:#fff;background:transparent">${esc(opts.skipLabel)}</button>` : ''}
       <button class="link" id="langclose" data-keep style="align-self:center">Close</button></div></div>`;
     const close = () => { box.innerHTML = ''; };
     box.querySelector('#langclose').onclick = close;
+    if (opts.skipLabel) box.querySelector('#langskip').onclick = () => { close(); (opts.onSkip || (() => {}))(); };
     box.querySelector('#langbg').onclick = (e) => { if (e.target.id === 'langbg') close(); };
     box.querySelectorAll('[data-code]').forEach((b) => { b.onclick = () => { close(); onPick(b.dataset.code); }; });
   });

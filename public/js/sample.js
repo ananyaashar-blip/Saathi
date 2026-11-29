@@ -62,6 +62,19 @@ export function sampleVisit(sample) {
   };
 }
 
+/** Add just the sample visit (and its recording), keeping the person's own profile. */
+export async function addSampleVisit(sample) {
+  for (const v of store.visits.filter((x) => x.sample)) store.removeVisit(v.id);
+  const visit = sampleVisit(sample);
+  store.addVisit(visit);
+  try {
+    const parts = await Promise.all(visit.transcript.map((l) => fetch(l.audio).then((r) => r.arrayBuffer())));
+    await saveAudio(visit.id, new Blob(parts, { type: 'audio/mpeg' }));
+    store.updateVisit(visit.id, { hasAudio: true });
+  } catch { /* the transcript still shows */ }
+  return visit;
+}
+
 /** Fill the app with the sample: profile, visit, its recording. */
 export async function applySample(sample) {
   clearSample();

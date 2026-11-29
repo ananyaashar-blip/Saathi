@@ -71,13 +71,15 @@ export function onboarding({ go, startAt = 'hello' }) {
     const dots = Array.from({ length: total }, (_, k) => `<i class="${k < step ? 'done' : k === step ? 'now' : ''}"></i>`).join('');
     // No Skip on the first screen; when the language isn't recognised, Skip opens the language list;
     // during the questions it goes home with a reminder to finish later.
+    // Skip appears once the name has been said (sample or real); before that, only if the language wasn't recognised.
+    const afterName = s.stage === 'q' || (s.stage === 'hello' && s.detectedText);
     const skipBtn = s.stage === 'unknown' ? '<button class="link" id="skiplang">Skip for now</button>'
-      : (s.stage === 'q' && !s.sample) ? `<button class="link" id="skip">${L(lang, 'Skip for now', 'अभी छोड़ें')}</button>` : '<span></span>';
+      : afterName ? `<button class="link" id="skip">${L(lang, 'Skip for now', 'अभी छोड़ें')}</button>` : '<span></span>';
     top = `<p class="wordmark" data-keep>SAATHI</p>${s.stage !== 'done' ? `<div class="row between" style="width:100%;min-height:40px"><div class="dots" aria-label="Step ${step + 1} of ${total}">${dots}</div>
       ${skipBtn}</div>` : ''}${s.sample ? sampleBanner(L(lang, 'SAMPLE DATA', 'सैंपल डेटा'), L(lang, SAMPLE_NOTE, 'आवाज़ें और अनुवाद मशीन से बनाए गए हैं, इसलिए इनमें गलतियाँ हो सकती हैं। यह सिर्फ़ डेमो के लिए है।'), L(lang, 'Restart sample', 'सैंपल फिर से शुरू करें')) : ''}`;
     if (s.stage === 'unknown') {
       title = 'Sorry, I couldn’t tell which language that was.';
-      sub = 'Could you tell me your name once more? Or tap Skip for now and choose the language you’re comfortable with.';
+      sub = 'Could you tell me your name once more? Or tap Skip for now to finish setup later.';
     } else if (s.stage === 'hello') {
       title = 'Namaste! I’m Saathi.';
       sub = 'What’s your name? Talk to me in any language you like, and I’ll talk back the same way.';
@@ -138,13 +140,13 @@ export function onboarding({ go, startAt = 'hello' }) {
           ${s.stage === 'done' ? summary : `${bigMic('mic', s.on ? 'Pause listening' : 'Start listening')}
             <div class="status">${s.on && (s.phase === 'listen' || s.phase === 'heard') ? BARS : ''}</div>
             <p class="status" style="min-height:0">${esc(statusText)}</p>
-            ${s.on && s.stage === 'q' ? `<p class="small">${L(lang, 'Tap the mic to pause', 'रोकने के लिए माइक दबाएँ')}</p>` : ''}`}
+            ${s.on && s.stage === 'q' && !s.sample ? `<p class="small">${L(lang, 'Tap the mic to pause', 'रोकने के लिए माइक दबाएँ')}</p>` : ''}
+            ${chips}`}
         </div>
         <div class="stack" style="width:100%">
           ${heardCard}
           ${answerButtons}
           ${typeBox}
-          ${chips}
           ${s.stage === 'done' ? `<button class="btn pink big" id="finish">${s.sample ? L(lang, 'Open Saathi with the sample', 'सैंपल के साथ साथी खोलें') : L(lang, 'Take me home', 'होम पर चलें')}</button>` : ''}
         </div>
       </div>`);
@@ -157,11 +159,12 @@ export function onboarding({ go, startAt = 'hello' }) {
     const root = $('#screen');
     on(root, '#mic', 'click', () => { if (s.sample) return; if (s.on) pause(); else start(); });
     on(root, '#skip', 'click', skipToHome);
-    on(root, '#skiplang', 'click', () => pickLanguage((code) => {
-      s.lang = code; s.fixedLang = true; s.stage = 'hello'; s.tries = 0;
-      toast(`${LANGS[code].name} chosen. Now tell me your name.`);
-      start();
-    }, s.lang, { lead: 'Choose the language you’re comfortable with. I’ll talk with you in it from now on.' }));
+    // Language not recognised: ask for it before going home; skipping uses Hindi.
+    on(root, '#skiplang', 'click', () => pickLanguage((code) => { s.lang = code; skipToHome(); }, null, {
+      lead: 'I couldn’t tell which language you spoke. Choose the one you’re comfortable with, or skip and I’ll use Hindi. You can finish setup later from Home.',
+      skipLabel: 'Skip · continue in Hindi',
+      onSkip: () => { s.lang = 'hi'; skipToHome(); }
+    }));
     on(root, '[data-sample-restart]', 'click', () => s.sample && startSample(s.sample.code));
     on(root, '#again', 'click', () => decide('again'));
     on(root, '#yes', 'click', () => decide('yes'));
@@ -379,9 +382,11 @@ export function onboarding({ go, startAt = 'hello' }) {
   }
 
   // Skip during the questions: save what we have and finish later from Home.
-  function skipToHome() {
+  async function skipToHome() {
     decide('home');
     s.on = false;
+    // In the sample, Skip fills everything in and goes home.
+    if (s.sample) { run++; await applySample(s.sample); go('#/home'); return; }
     saveProfile({ setupIncomplete: true });
     go('#/home');
   }

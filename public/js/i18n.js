@@ -149,7 +149,7 @@ export function formatDate(iso, lang = 'en', opts = { weekday: 'short', day: 'nu
 // "हिंदी · हिंदी में बात हो रही है": shown beside the script toggle whenever Saathi is listening.
 export function langPill(lang, dark = false) {
   const l = LANGS[lang] || LANGS.hi;
-  const text = lang === 'hi' ? 'हिंदी · हिंदी में बात हो रही है' : lang === 'en' ? 'English' : `${l.native} · Speaking in ${l.name}`;
+  const text = l.native;
   return `<span class="lang-pill${dark ? ' dark' : ''}">${text}</span>`;
 }
 
