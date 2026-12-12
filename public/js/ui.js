@@ -59,7 +59,7 @@ export function explain(err) {
   if (err.code === 'key_not_set') return `${err.service} key not set. Add ${err.envVar} to your .env file and restart.`;
   if (err.code === 'offline') return 'No internet right now. I’ll keep your recording safe.';
   if (err.code === 'no_stt' || err.code === 'switched_to_browser') return err.message;
-  if (err.code === 'key_unavailable') return 'Live listening needs a Sarvam key, which isn’t available here. Tap “Try with sample data” to see the full flow.';
+  if (err.code === 'key_unavailable') return 'Live listening needs a Sarvam key, which isn’t available here. Add SARVAM_API_KEY to the .env file and restart.';
   if (err.name === 'NotAllowedError') return 'Please allow the microphone so I can hear you.';
   return err.message || 'Something went wrong.';
 }
@@ -69,21 +69,14 @@ export function uid() {
 }
 
 // A sheet listing all 23 languages, each in its own script. Calls back with the chosen code.
-export const SAMPLE_NOTE = 'The voices and translations are machine-generated, so there may be mistakes. For demo purposes only.';
-
-// A sheet listing all 23 languages, each in its own script. Calls back with the chosen code.
-// opts.sample: the "Try with sample data" version, with its note.
 export function pickLanguage(onPick, current, opts = {}) {
   import('./i18n.js').then(({ LANGS }) => {
     const box = document.getElementById('overlay');
-    const title = opts.sample ? 'Try with sample data' : 'Choose your language';
-    const lead = opts.sample
-      ? 'Pick a language. Saathi will play through setup with a sample person, then fill in a sample doctor visit, medicines and reminders.'
-      : (opts.lead || '');
+    const title = 'Choose your language';
+    const lead = opts.lead || '';
     box.innerHTML = `<div class="sheet-bg" id="langbg"><div class="sheet" role="dialog" aria-label="${esc(title)}" style="text-align:left">
       <p class="eyebrow" data-keep>${esc(title)}</p>
       ${lead ? `<p class="small" style="color:#fff" data-keep>${esc(lead)}</p>` : ''}
-      ${opts.sample ? `<p class="sample-note dark" data-keep>${esc(SAMPLE_NOTE)}</p>` : ''}
       <div class="lang-grid">${Object.entries(LANGS).map(([code, l]) => `
         <button class="lang-opt${code === current ? ' on' : ''}" data-code="${code}" lang="${code}" data-keep>
           <b dir="auto">${esc(l.native)}</b><span>${esc(l.name)}</span></button>`).join('')}</div>
@@ -95,15 +88,6 @@ export function pickLanguage(onPick, current, opts = {}) {
     box.querySelector('#langbg').onclick = (e) => { if (e.target.id === 'langbg') close(); };
     box.querySelectorAll('[data-code]').forEach((b) => { b.onclick = () => { close(); onPick(b.dataset.code); }; });
   });
-}
-
-// The pink "sample data" banner, with a restart button.
-export function sampleBanner(title, note, restartLabel) {
-  return `<div class="sample-banner" role="note">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5v.01"/></svg>
-    <div class="grow"><p><b>${esc(title)}</b> · ${esc(note)}</p>
-    <button class="sample-restart" type="button" data-sample-restart><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>${esc(restartLabel)}</button></div>
-  </div>`;
 }
 
 // ---- Pill icons ---------------------------------------------------------------------

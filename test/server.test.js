@@ -46,6 +46,8 @@ test('starts without keys and says which key is missing', async () => {
     const r = await fetch(`http://localhost:${port}/api/transcribe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"audio":"x"}' });
     assert.equal(r.status, 503);
     assert.equal((await r.json()).error, 'key_not_set');
+    const rx = await fetch(`http://localhost:${port}/api/prescription`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"image":"x"}' });
+    assert.equal(rx.status, 503);
     const page = await fetch(`http://localhost:${port}/`);
     assert.match(await page.text(), /Saathi/);
   } finally {
@@ -117,4 +119,12 @@ test('every built sample has all its lines and recordings', async () => {
     for (const [k, url] of Object.entries(s.audio)) assert.ok(fs.existsSync(path.join(process.cwd(), 'public', url)), `${f} ${k} audio missing`);
     for (const m of ['Metformin', 'Glimepiride', 'Amlodipine']) assert.ok(Object.values(s.text).join(' ').includes(m), `${f} lost ${m}`);
   }
+});
+
+test('hears every everyday way of saying yes', async () => {
+  globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem: () => {} };
+  const { intentOf } = await import('../public/js/i18n.js');
+  for (const w of ['haan', 'Haan ji', 'ji haan', 'ji', 'theek hai', 'yes', 'हाँ जी', 'जी', 'ठीक है', 'হ্যাঁ', 'ஆமாம்', 'ಹೌದು', 'అవును']) assert.equal(intentOf(w), 'yes', w);
+  for (const w of ['nahi', 'नहीं', 'ji nahi']) assert.equal(intentOf(w), 'no', w);
+  assert.equal(intentOf('8 baje'), 'other');
 });

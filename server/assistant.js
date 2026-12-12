@@ -151,7 +151,7 @@ export async function parseAnswer({ kind, text, language }) {
     meals: 'The person was asked when they usually eat their meals. Return {"value": {"breakfast": "HH:MM" or null, "lunch": "HH:MM" or null, "dinner": "HH:MM" or null}, "display": "<the times said naturally in the person\'s language>"}. Use 24-hour time. Use null for any meal they did not mention; never guess a meal they did not say. If they say they do not eat a meal (e.g. "I don\'t eat lunch"), add "skipped": ["lunch"] inside value.',
     carer: 'The person was asked who usually takes care of them. Return {"value": "<name and relation in English, e.g. Ravi (son)>, or \'Myself\' if they look after themselves", "display": "<same in the person\'s language>"}.',
     caregiver: 'The person was asked who in the family to tell if they miss a medicine. Return {"value": "<name and relation in English, e.g. Ravi (son)>", "display": "<same in the person\'s language>"}. If they said no one, value is null.',
-    yesno: 'Did the person agree (yes / that is right) or disagree? Return {"value": "yes" | "no" | "unclear"}.'
+    yesno: 'Did the person agree (yes / that is right) or disagree? Count every way of saying yes as yes, however short or polite: in Hindi haan, haan ji, ji haan, ji, theek hai, sahi hai, bilkul; and the everyday equivalents in every Indian language (ho, hoy, howdu, avunu, aamaa, athe, hya, hoi, hajur, ok). Return {"value": "yes" | "no" | "unclear"}.'
   }[kind] || 'Return {"value": "<the answer, short>"}.';
 
   try {
@@ -175,6 +175,24 @@ If they gave the dose clearly, set "unclear": false. Reply with the updated item
   const user = `Item type: ${kind}\nCurrent item: ${JSON.stringify(item)}\nWhat the patient said: ${correction}`;
   const updated = await sarvam.chatJson({ system, user, maxTokens: 1024 });
   return { ...item, ...updated };
+}
+
+// ---- A photo of the prescription on the confirm screen --------------------------
+
+export async function applyPrescription({ text, plan }) {
+  const system = `You compare a patient's medicine plan (heard at the doctor's visit) with the text read from a photo of the written prescription.
+Use the prescription to fill in what the plan is missing or marked "unclear": the dose (e.g. "5 mg"), the spelling of the medicine name, how many to take, which meals, and for how many days.
+Add a medicine that is on the prescription but missing from the plan. Never remove a medicine and never invent anything that isn't written.
+Mark every medicine you changed or added with "from_rx": true, and set "unclear": false when the prescription makes the dose clear.
+Reply with JSON only: the whole plan in the same shape as the input.`;
+  const user = `Plan: ${JSON.stringify(plan || {})}\n\nPrescription text:\n${String(text).slice(0, 8000)}`;
+  const updated = await sarvam.chatJson({ system, user, maxTokens: 4096 });
+  const key = (n) => String(n || '').toLowerCase().replace(/[^a-z]/g, '');
+  const raw = (updated && Array.isArray(updated.medicines)) ? updated.medicines : [];
+  const out = normalizePlan({ ...(plan || {}), ...(updated || {}) });
+  // Show which medicines the prescription changed.
+  out.medicines = out.medicines.map((m) => (raw.some((r) => r.from_rx && key(r.name) === key(m.name)) ? { ...m, fixed: true, said: 'From the prescription' } : m));
+  return out;
 }
 
 // ---- Questions about past visits --------------------------------------------

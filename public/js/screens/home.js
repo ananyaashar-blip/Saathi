@@ -1,15 +1,13 @@
-// Home: next dose, today's list, what's coming up, the latest visit, and asking Saathi anything.
-import { render, esc, $, on, toast, explain, miniMic, setListening, SPEAKER_SVG, MIC_SVG, pillIcon, scriptRow, sampleBanner, SAMPLE_NOTE } from '../ui.js';
+// Home: next dose, today's list, what's coming up and the latest visit. (Ask lives in the bottom bar.)
+import { render, esc, $, on, toast, SPEAKER_SVG, MIC_SVG, pillIcon, scriptRow } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
-import { api } from '../api.js';
 import { dosesFor, nextDose, upcoming, todayIso, addMinutes, nowHHMM } from '../schedule.js';
-import { formatTime, formatDate, t, translateText, slotLabel, langPill } from '../i18n.js';
+import { formatTime, formatDate, t, translateText, slotLabel } from '../i18n.js';
 import { showReminder } from './reminder.js';
-import { restartSample } from '../sample.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
-// Toggle on the left, read-aloud and ask on the right, just below the greeting.
+// Toggle on the left, read-aloud on the right, just below the greeting.
 const homeRow = (right) => scriptRow('', '').replace('<span class="grow"></span>', '').replace('</button></div>', `</button><span class="grow"></span>${right}</div>`);
 
 export function home({ go }) {
@@ -81,9 +79,7 @@ export function home({ go }) {
       <div><p class="small">${esc(formatDate(today, lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</p><h1 style="font-size:24px">${esc(greeting)}</h1></div>
       ${homeRow(`<span class="row" style="gap:8px">
           <button class="btn small ghost round-btn" id="read" aria-label="${L(lang, 'Read this aloud', 'पढ़कर सुनाओ')}">${SPEAKER_SVG}</button>
-          <button class="mic sm round-btn" id="ask" aria-label="${L(lang, 'Ask Saathi', 'साथी से पूछें')}" style="position:relative">${MIC_SVG}</button>
         </span>`)}
-      ${p.sample ? sampleBanner(L(lang, 'SAMPLE DATA', 'सैंपल डेटा'), L(lang, SAMPLE_NOTE, 'आवाज़ें और अनुवाद मशीन से बनाए गए हैं, इसलिए इनमें गलतियाँ हो सकती हैं। यह सिर्फ़ डेमो के लिए है।'), L(lang, 'Restart sample', 'सैंपल फिर से शुरू करें')) : ''}
       ${p.setupIncomplete ? `<div class="card stack" style="border-color:#8FC0D0">
           <div class="row"><span class="pill-box" style="width:36px;height:36px;background:var(--teal-soft)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F6278" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
             <b class="grow">${L(lang, 'Complete your information', 'अपनी जानकारी पूरी करें')}</b></div>
@@ -103,9 +99,7 @@ export function home({ go }) {
     on(root, '#taken', 'click', () => { mark(next, 'taken'); toast(t('taken', lang)); });
     on(root, '#later', 'click', () => snooze(next));
     on(root, '#read', 'click', () => readAloud(next, doses));
-    on(root, '#ask', 'click', askSheet);
     on(root, '#test', 'click', () => showReminder(next, { onDone: draw }));
-    on(root, '[data-sample-restart]', 'click', () => { if (restartSample() === 'cleared') { toast(L(lang, 'Sample removed.', 'सैंपल हटा दिया।')); draw(); } });
   }
 
   function mark(dose, status) {
@@ -133,47 +127,6 @@ export function home({ go }) {
       : await translateText(en, lang);
     await voice.speak(text, lang);
     reading = false;
-  }
-
-  // Ask Saathi: the sheet waits for a tap on the circle, then listens, shows the question, then the answer.
-  function askSheet() {
-    const box = $('#overlay');
-    let ctl = null;
-    const close = () => { if (ctl) ctl.abort(); voice.stopSpeaking(); box.innerHTML = ''; };
-    const paint = (inner, listening = false) => {
-      box.innerHTML = `<div class="sheet-bg" id="askbg"><div class="sheet">${scriptRow(listening ? langPill(lang, true) : '')}${inner}<button class="link" id="close">${L(lang, 'Close', 'बंद करें')}</button></div></div>`;
-      $('#close', box).addEventListener('click', close);
-      $('#askbg', box).addEventListener('click', (e) => { if (e.target.id === 'askbg') close(); });
-      const mic = $('#askmic', box);
-      if (mic) mic.addEventListener('click', listen);
-    };
-    const idle = (note = '') => paint(`<p class="eyebrow" style="color:#fff">${L(lang, 'Ask me about your visits', 'अपनी डॉक्टर की बातों के बारे में पूछिए')}</p>
-      <div style="display:flex;justify-content:center">${miniMic('askmic', L(lang, 'Tap to ask', 'पूछने के लिए दबाएँ'))}</div>
-      <p class="status" style="color:#fff">${note ? esc(note) : L(lang, 'Tap the circle, then ask your question', 'गोला दबाइए, फिर अपना सवाल पूछिए')}</p>
-      <p class="small" style="color:#fff">${L(lang, 'For example: “When do I go back to the doctor?”', 'जैसे: “डॉक्टर के पास फिर कब जाना है?”')}</p>`);
-
-    async function listen() {
-      if (!voice.canHear) { idle(explain({ code: 'key_unavailable' })); return; }
-      ctl = new AbortController();
-      paint(`<p class="eyebrow" style="color:#fff">${L(lang, 'Ask me about your visits', 'अपनी डॉक्टर की बातों के बारे में पूछिए')}</p>
-        <div style="display:flex;justify-content:center">${miniMic('askmic', L(lang, 'Listening', 'सुन रही हूँ'))}</div>
-        <p class="status" style="color:#fff">${L(lang, 'Listening…', 'सुन रही हूँ…')}</p>`, true);
-      setListening('askmic', true);
-      try {
-        const r = await voice.hear({ lang, languages: [lang, 'en'], signal: ctl.signal });
-        if (!r || !r.text) { idle(t('notHeard', lang)); return; }
-        const asked = `<p class="small" style="color:#fff">${L(lang, 'You asked', 'आपने पूछा')}</p><h2 lang="${lang}">“${esc(r.text)}”</h2>`;
-        paint(`${asked}<div class="spinner"></div>`);
-        const visits = store.visits.filter((v) => v.confirmed).map((v) => ({ date: v.date, plan: v.plan }));
-        const { answer } = await api.ask(r.text, visits, { name: p.name, meals: p.meals }, lang);
-        paint(`${asked}<div class="card" style="color:var(--navy);text-align:left"><p lang="${lang}">${esc(answer)}</p></div>
-          <div style="display:flex;justify-content:center">${miniMic('askmic', L(lang, 'Ask another', 'और पूछें'))}</div>`);
-        await voice.speak(answer, lang);
-      } catch (err) {
-        idle(explain(err));
-      }
-    }
-    idle();
   }
 
   draw();

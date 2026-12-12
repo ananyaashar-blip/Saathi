@@ -7,7 +7,7 @@ import * as wispr from './providers/wispr.js';
 import * as sarvam from './providers/sarvam.js';
 import { KeyNotSetError, toErrorBody } from './providers/errors.js';
 import { LANGUAGES, toIso } from './languages.js';
-import { summarizeVisit, parseAnswer, applyFix, answerQuestion } from './assistant.js';
+import { summarizeVisit, parseAnswer, applyFix, answerQuestion, applyPrescription } from './assistant.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -125,6 +125,17 @@ app.post('/api/localize', route(async (b) => {
 app.post('/api/fix', route(async (b) => {
   if (!sarvam.isConfigured()) throw new KeyNotSetError('Sarvam AI', 'SARVAM_API_KEY');
   return { item: await applyFix({ item: b.item || {}, kind: b.kind || 'medicine', correction: b.correction || '' }) };
+}));
+
+// Photo of the prescription: read it, then fill in what the plan is missing.
+// Body: { image: base64 (JPEG or PNG), mime?, plan }
+app.post('/api/prescription', route(async (b) => {
+  if (!sarvam.isConfigured()) throw new KeyNotSetError('Sarvam AI', 'SARVAM_API_KEY');
+  if (!b.image) { const e = new Error('No photo was sent.'); e.status = 400; e.code = 'bad_request'; throw e; }
+  const mime = /png/i.test(b.mime || '') ? 'image/png' : 'image/jpeg';
+  const text = await sarvam.readDocument({ data: Buffer.from(String(b.image), 'base64'), mime, filename: mime === 'image/png' ? 'prescription.png' : 'prescription.jpg' });
+  if (!text) return { text: '', plan: b.plan || null };
+  return { text, plan: await applyPrescription({ text, plan: b.plan || {} }) };
 }));
 
 // Question about saved visits. Body: { question, visits, profile, language }

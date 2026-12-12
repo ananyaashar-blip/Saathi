@@ -8,7 +8,6 @@ import { api } from '../api.js';
 import { wavBase64, wavBlob } from '../audio.js';
 import { tl, LANGS, langPill } from '../i18n.js';
 import { todayIso } from '../schedule.js';
-import { loadSample, addSampleVisit } from '../sample.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 const CHUNK_SECONDS = 25; // at most; chunks end at a pause. Sarvam's REST limit is 30 seconds
@@ -37,11 +36,9 @@ export function record({ go }) {
           ${s.error ? `<p class="chip plum">${esc(s.error)}</p>` : ''}
         </div>
         <button class="btn pink big" id="start">${L(lang, 'Start recording', 'रिकॉर्डिंग शुरू करें')}</button>
-        <button class="sample-try" id="demo" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-14 9V3z"/></svg>${L(lang, 'Or try a sample visit', 'या सैंपल मुलाक़ात से आज़माएँ')}</button>
-        <p class="small" style="text-align:center;margin-top:-6px">${L(lang, 'Sample voices are machine-generated · for demo only', 'सैंपल आवाज़ें मशीन से बनी हैं · सिर्फ़ डेमो के लिए')}</p>`);
+`);
       const root = $('#screen');
       on(root, '#start', 'click', start);
-      on(root, '#demo', 'click', useDemo);
       return;
     }
 
@@ -82,7 +79,7 @@ export function record({ go }) {
   async function start() {
     s.error = '';
     if (!voice.services.transcription) {
-      s.error = L(lang, 'Recording needs a Sarvam key, which isn’t available here. Try the sample visit below to see the full flow.', 'रिकॉर्डिंग के लिए Sarvam key चाहिए, जो यहाँ उपलब्ध नहीं है। पूरा फ़्लो देखने के लिए नीचे सैंपल मुलाक़ात आज़माएँ।');
+      s.error = L(lang, 'Recording needs a Sarvam key, which isn’t available here. Add SARVAM_API_KEY to the .env file and restart.', 'रिकॉर्डिंग के लिए Sarvam key चाहिए, जो यहाँ नहीं है। .env फ़ाइल में SARVAM_API_KEY डालकर फिर से चालू करें।');
       return draw();
     }
     try { await voice.openMic(); } catch (err) { s.error = explain(err); return draw(); }
@@ -190,14 +187,6 @@ export function record({ go }) {
     s.visitId = id;
     store.addVisit({ id, date: todayIso(), transcript: lines, plan, confirmed: false, hasAudio, createdAt: new Date().toISOString() });
     if (navigate) go(`#/confirm/${id}`);
-  }
-
-  async function useDemo() {
-    const sample = await loadSample(lang);
-    const visit = await addSampleVisit(sample);
-    if (store.profile) store.setProfile({ sample: true });
-    toast(L(lang, 'Sample visit added.', 'सैंपल मुलाक़ात खुल गई।'));
-    go(`#/confirm/${visit.id}`);
   }
 
   draw();

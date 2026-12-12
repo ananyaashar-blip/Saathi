@@ -1,13 +1,27 @@
 // Saathi's ears and voice.
 // Hearing: microphone -> 16 kHz WAV -> Sarvam AI (or Wispr Flow). There's no browser fallback:
-// with no key (or no credits) the app says so and points to the sample data.
+// with no key (or no credits) the app says so.
 // Speaking: Sarvam AI's Bulbul voices. If no Sarvam key, the browser's built-in voice.
 import { Mic, wavBase64, durationSeconds } from './audio.js';
 import { api } from './api.js';
 import { LANGS } from './i18n.js';
 
 // Everything Saathi plays (live voice, sample voices, recordings) runs this much faster.
-export const PLAYBACK_RATE = 1.15;
+export const PLAYBACK_RATE = 1.3;
+
+// Length of one audio clip in seconds (0 if the browser can't tell).
+function probe(src) {
+  return new Promise((resolve) => {
+    const a = new Audio();
+    let over = false;
+    const done = (v) => { if (over) return; over = true; resolve(Number.isFinite(v) && v > 0 ? v : 0); };
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => done(a.duration);
+    a.onerror = () => done(0);
+    a.src = src;
+    setTimeout(() => done(0), 1500);
+  });
+}
 
 export class Voice {
   constructor() {
@@ -49,9 +63,16 @@ export class Voice {
       if (this.services.language) {
         try {
           const r = await api.speak(text, lang, this.pace);
-          for (const b64 of r.audios || []) {
+          const srcs = (r.audios || []).map((b64) => `data:${r.mime || 'audio/mpeg'};base64,${b64}`);
+          if (!this.speaking) return;
+          // Know how long the whole line lasts, so the words on screen can light up in step.
+          const durs = await Promise.all(srcs.map(probe));
+          this._say = { text, durs, done: 0, total: durs.reduce((a, b) => a + b, 0) };
+          window.dispatchEvent(new Event('saathi-say'));
+          for (let i = 0; i < srcs.length; i++) {
             if (!this.speaking) break;
-            await this._play(`data:${r.mime || 'audio/mpeg'};base64,${b64}`);
+            await this._play(srcs[i]);
+            this._say.done += durs[i];
           }
           return;
         } catch { /* fall through to the browser voice */ }
@@ -59,9 +80,22 @@ export class Voice {
       await this._browserSpeak(text, lang);
     } finally {
       this.speaking = false;
+      this._say = null;
+      window.dispatchEvent(new Event('saathi-say'));
       // A short gap so the room echo of the last word isn't picked up.
-      setTimeout(() => { if (!this.speaking) this.mic.muted = false; }, 250);
+      setTimeout(() => { if (!this.speaking) this.mic.muted = false; }, 120);
     }
+  }
+
+  /** What is being said now, and how far through it (0 to 1); null when quiet. */
+  get sayText() { return this._say ? this._say.text : ''; }
+  progress() {
+    const s = this._say;
+    if (!s) return null;
+    if (s.browser) return Math.min(1, (performance.now() - s.start) / s.ms);
+    if (!s.total) return 0;
+    const cur = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0;
+    return Math.min(1, (s.done + cur) / s.total);
   }
 
   /** Play a recorded clip (the sample data's voices). Resolves when it ends. */
@@ -73,7 +107,7 @@ export class Voice {
     try { await this._play(url); }
     finally {
       this.speaking = false;
-      setTimeout(() => { if (!this.speaking) this.mic.muted = false; }, 250);
+      setTimeout(() => { if (!this.speaking) this.mic.muted = false; }, 120);
     }
   }
 
@@ -97,6 +131,8 @@ export class Voice {
       if (voice) u.voice = voice;
       u.onend = resolve;
       u.onerror = resolve;
+      this._say = { text, browser: true, start: performance.now(), ms: Math.max(800, text.length * 55) };
+      window.dispatchEvent(new Event('saathi-say'));
       window.speechSynthesis.speak(u);
       // Some browsers never fire onend; don't hang the conversation.
       setTimeout(resolve, Math.min(20000, 1500 + text.length * 90));
@@ -136,7 +172,7 @@ export class Voice {
   _browserHear({ lang = 'hi', signal, onState }) {
     const SR = null;
     if (!SR) {
-      const e = new Error('Live listening needs a Sarvam key, which isn’t available here. Tap “Try with sample data” to see the full flow.');
+      const e = new Error('Live listening needs a Sarvam key, which isn’t available here. Add SARVAM_API_KEY to the .env file and restart.');
       e.code = 'key_unavailable';
       return Promise.reject(e);
     }

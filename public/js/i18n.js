@@ -36,6 +36,7 @@ export const LANG_CODES = Object.keys(LANGS);
 // {name} style placeholders are filled by fill().
 const S = {
   greetDetected: { en: 'Namaste, {name} ji! So lovely to meet you. I’ll talk with you in {lang} from now on.', hi: 'नमस्ते, {name} जी! आपसे मिलकर बहुत अच्छा लगा। अब से मैं आपसे हिंदी में बात करूँगी।' },
+  pickedHello: { en: 'Great, let’s talk in {lang}. What’s your name?', hi: 'बढ़िया, हम {lang} में बात करेंगे। आपका नाम क्या है?' },
   setupIntro: { en: 'Let’s set a few things up together. It only takes a minute.', hi: 'चलिए, कुछ बातें साथ में सेट कर लेते हैं। बस एक मिनट लगेगा।' },
   q_conditions: { en: 'Do you have any conditions you see the doctor for?', hi: 'क्या आपको कोई ऐसी बीमारी है जिसके लिए आप डॉक्टर के पास जाते हैं?' },
   q_meals: { en: 'When do you usually eat your meals?', hi: 'आप आमतौर पर खाना कब-कब खाते हैं?' },
@@ -102,7 +103,10 @@ export async function translateText(english, lang) {
 
 // Quick, local check for "yes" / "no" / "later" in the supported languages, so short
 // replies don't need a round trip to the language model.
-const YES = /\b(yes|yeah|yep|right|correct|ok|okay|haan|han|ha|sahi|theek|thik)\b|हाँ|हां|सही|ठीक|जी हाँ|ಹೌದು|ಸರಿ|ஆமா|ஆம்|சரி|అవును|సరే|సరి/i;
+// "Yes" said any way: yes, haan, haan ji, ji haan, ji, theek hai… across the languages.
+const YES = /\b(yes|yeah|yep|yup|yes please|right|correct|ok|okay|sure|haan|haanji|hanji|han|haa|ha|ji haan|haan ji|sahi|theek|thik|bilkul|accha|achha|acha|hoy|howdu|avunu|aamaa|aama|athe|sari|seri)\b|हाँ|हां|सही|ठीक|जी हाँ|हाँ जी|बिल्कुल|अच्छा|होय|बरोबर|हजुर|ಹೌದು|ಸರಿ|ஆமா|ஆம்|ஆமாம்|சரி|అవును|ఔను|సరే|సరి|হ্যাঁ|হাঁ|ঠিক|হয়|হ'ব|ਹਾਂ|ਹਾਂਜੀ|ਠੀਕ|ਬਿਲਕੁਲ|હા|હાજી|બરાબર|ઠીક|ହଁ|ହଉ|ଠିକ|അതെ|ശരി|ഉവ്വ്|ہاں|جی ہاں|ٹھیک|بالکل|ٺيڪ/i;
+// Short words that mean yes only when they're (nearly) the whole reply: "ji", "ho", "haa".
+const YES_SHORT = /^(ji|jee|ho|haa|hmm|hm|han|जी|हो|हम्म|জী|ਜੀ|جی|हय)$/i;
 const NO = /\b(no|nope|wrong|nahi|nahin|galat)\b|नहीं|नही|ग़लत|गलत|ಇಲ್ಲ|ತಪ್ಪು|இல்லை|தவறு|కాదు|లేదు|తప్పు/i;
 const LATER = /\b(later|snooze|baad|wait)\b|बाद में|बाद|रुको|ರುಕೋ|ನಂತರ|ಆಮೇಲೆ|அப்புறம்|பிறகு|తర్వాత/i;
 const TAKEN = /\b(taken|took|done|kha li|le li|khaya)\b|ले ली|ले लिया|खा ली|खा लिया|ली है|ತಗೊಂಡೆ|ತೆಗೆದುಕೊಂಡೆ|எடுத்துட்டேன்|சாப்பிட்டேன்|వేసుకున్నా|తీసుకున్నా/i;
@@ -113,6 +117,8 @@ export function intentOf(text) {
   if (LATER.test(s)) return 'later';
   if (NO.test(s)) return 'no';
   if (YES.test(s)) return 'yes';
+  const words = s.replace(/[.,!?।"“”]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (words.length && words.length <= 3 && words.every((w) => YES_SHORT.test(w))) return 'yes';
   return 'other';
 }
 

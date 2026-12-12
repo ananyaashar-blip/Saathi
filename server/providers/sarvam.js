@@ -308,3 +308,45 @@ export async function chatJson(opts) {
     return extractJson(again);
   }
 }
+
+// ---- Document AI: read a photo of a prescription ---------------------------------
+// Submit the image, wait for the job, and return the text it found (markdown).
+export async function readDocument({ data, mime = 'image/jpeg', filename = 'prescription.jpg', language = 'en-IN', timeoutMs = 90000 }) {
+  requireKey();
+  const headers = { 'api-subscription-key': process.env.SARVAM_API_KEY };
+  const form = new FormData();
+  form.append('file', new Blob([data], { type: mime }), filename);
+  form.append('language', language);
+  form.append('output_format', 'md');
+  form.append('content_type', 'mixed');
+  const fail = async (res) => {
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* not JSON */ }
+    const e = json && json.error;
+    throw new ProviderError('Sarvam AI', res.status, (e && (e.message || e.code)) || (json && json.message) || text.slice(0, 200));
+  };
+  const sub = await fetch(BASE + '/doc-ai/v1/job/parse', { method: 'POST', headers, body: form });
+  if (!sub.ok) await fail(sub);
+  const { job_id: id } = await sub.json();
+  if (!id) throw new ProviderError('Sarvam AI', 502, 'No job id for the prescription.');
+
+  const until = Date.now() + timeoutMs;
+  let status = 'pending';
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const st = await fetch(`${BASE}/doc-ai/v1/job/${id}/status`, { headers });
+    if (!st.ok) await fail(st);
+    status = String((await st.json()).status || '').toLowerCase();
+    if (['completed', 'partially_completed', 'failed', 'rejected'].includes(status)) break;
+  }
+  if (!['completed', 'partially_completed'].includes(status)) {
+    throw new ProviderError('Sarvam AI', 502, status === 'pending' || status === 'running' ? 'Reading the prescription took too long.' : `The prescription couldn’t be read (${status}).`);
+  }
+  const res = await fetch(`${BASE}/doc-ai/v1/job/${id}/results`, { headers });
+  if (!res.ok) await fail(res);
+  const out = await res.json();
+  const blocks = [];
+  for (const d of out.documents || []) for (const pg of d.pages || []) for (const b of pg.blocks || []) if (b.text) blocks.push(b.text);
+  return blocks.join('\n').trim();
+}

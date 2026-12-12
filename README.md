@@ -25,27 +25,18 @@ Without Docker: `npm install && npm start`. Tests: `npm test`.
 
 Import the GitHub repo in Vercel. Then, under **Settings → Environment Variables**, add `SARVAM_API_KEY` (and optionally `SARVAM_TTS_SPEAKER`), and **redeploy**, because new variables only apply to a fresh deployment. Anyone with the link can use your Sarvam credits, so share it carefully.
 
-## Try it without speaking: sample data
-
-On the first screen, tap **Try with sample data | 22 Indian Languages** and pick a language. Saathi plays through setup by itself with a sample person, Lakshmi, whose recorded answers play on the device. It then fills in a sample doctor visit (with a two-voice recording), her medicines and today's reminders.
-
-- Sample text and voices are **machine-generated**, so there may be mistakes. Every screen showing sample data says so and has a **Restart sample** button.
-- The samples are built into the app (`public/samples/`), so they work **without a key, credits or internet**.
-- Profile can also add or remove a sample visit.
-- Samples exist for 22 languages. **Manipuri is still to be generated**; until then it opens the English sample.
-
 ## Keys
 
 One key runs everything: **`SARVAM_API_KEY`** ([Sarvam AI](https://dashboard.sarvam.ai)).
 
 | Variable | Used for | Without it |
 |---|---|---|
-| `SARVAM_API_KEY` | Listening (Saaras speech-to-text with language detection), Bulbul voices, translation (Mayura, and Sarvam-Translate for all 22 languages), and the Sarvam LLM (`sarvam-105b-conversations`) for summaries, setup answers, questions and Latin-letter versions of each screen | A note says the key isn't available: live listening, recording and summaries are off (Saathi's voice falls back to the browser's). **Sample data** still shows the full flow, and the script toggle still works |
+| `SARVAM_API_KEY` | Listening (Saaras speech-to-text with language detection), Bulbul voices, translation (Mayura, and Sarvam-Translate for all 22 languages), and the Sarvam LLM (`sarvam-105b-conversations`) for summaries, setup answers, questions and Latin-letter versions of each screen | A note says the key isn't available: live listening, recording and summaries are off (Saathi's voice falls back to the browser's). The script toggle still works |
 | `SARVAM_TTS_SPEAKER` (optional) | Saathi's voice. Default **`ishita`** (female); other female voices include `priya`, `ritu` and `kavya` | Uses `ishita` |
 | `SARVAM_CHAT_MODEL` (optional) | The LLM. Default `sarvam-105b-conversations` | Uses the default |
 | `WISPR_API_KEY` (optional) | [Wispr Flow](https://api-docs.wisprflow.ai) speech-to-text instead of Sarvam. Set `STT_PROVIDER=wispr` to prefer it | Not needed |
 
-Listening uses Sarvam only; the browser's own speech recognition is deliberately not used. If the key is missing or runs out of credits, Saathi stops listening and shows a note pointing to the sample data. Keys stay on the server and are never sent to the browser.
+Listening uses Sarvam only; the browser's own speech recognition is deliberately not used. If the key is missing or runs out of credits, Saathi stops listening and shows a note saying which key to add. Keys stay on the server and are never sent to the browser.
 
 ## Languages
 
@@ -62,17 +53,22 @@ All 22 scheduled languages plus English: Assamese, Bengali, Bodo, Dogri, Gujarat
 
 ## How it works
 
-1. **First launch.** Tap the mic and say your name in any language. Sarvam detects the language, and Saathi switches to it. If it can't tell, it asks again, and **Skip for now** opens a list to choose a language.
+1. **First launch.** A splash reads "Your Healthcare companion", with the last word rolling through all 22 Indian languages and English like a date picker. **Get started** opens setup.
+   - Tap the mic and say your name in any language. Sarvam detects the language, and Saathi switches to it.
+   - Or tap **Choose your language · 22 Indian languages** and pick one: setup carries on in that language straight away.
+   - If Saathi can't tell the language, it asks again, and **Choose language** opens the list.
 2. **Setup: general questions, follow-ups only when needed.**
    - The questions: do you have conditions you see the doctor for; when do you usually eat your meals; what time do you go to bed; who usually takes care of you; and trying "Hey Saathi".
    - It asks about a single meal only if the meals answer left it out. If you say you skip a meal, Saathi gently encourages three meals a day.
+   - Any way of saying yes confirms an answer: "haan", "haan ji", "ji haan", "ji", "theek hai", "yes", and the everyday equivalents in every language. Saathi shows what it heard ("Haan ji · counted as yes") and moves on.
+   - While Saathi talks, the words on screen light up in step with the voice: a soft teal-to-pink glow moves through the text as it's spoken.
    - **Skip for now** saves what you've said and goes to Home, where a card invites you to finish later.
 3. **Record a visit.** Audio is captured as 16 kHz WAV and sent in chunks cut at natural pauses (Sarvam's limit is 30 seconds per request), so the transcript appears live.
 4. **Summary.** Sarvam's LLM turns the transcript into a plan: complaint, medicines (dose, which meals, before or after food, how many days), tests and follow-up. It never invents a dose; anything unclear is flagged.
-5. **Read back and confirm.** Medicines are grouped into **one card per time of day** ("after breakfast · 8:15 am"). Each medicine shows a pill icon drawn to its shape, size and colour, plus its name, dose and how many to take. Fix anything by voice or by typing. Unclear medicines get **no reminder** until confirmed, or are marked "ask the doctor".
+5. **Read back and confirm.** Medicines are grouped into **one card per time of day** ("after breakfast · 8:15 am"). Each medicine shows a pill icon drawn to its shape, size and colour, plus its name, dose and how many to take. Fix anything by voice or by typing, or tap the photo button beside the mic to **add the prescription** (take a photo or pick one from the gallery): Sarvam's Document AI reads it and fills in doses and medicines the visit left unclear. Unclear medicines get **no reminder** until confirmed, or are marked "ask the doctor". **Set My Reminders** finishes.
 6. **Spoken reminders.** Dose times come from your meal times (15 minutes after food, 15 before, or 30 minutes before bed), shown as am/pm. A reminder styled like a phone's home-screen notification speaks to you; answer "taken" or "later" by voice or with big buttons. Later snoozes 10 minutes, up to 3 times.
 7. **Home and visits.** Today's medicines appear as the same time-of-day cards. Each visit keeps its summary, transcript and audio, and everything can be read aloud or translated.
-8. **Ask anything.** Tap the circle, then ask, for example "When do I go back to the doctor?". Saathi shows your question, then answers only from your saved visits.
+8. **Ask anything.** Tap **Ask** in the bottom bar (Home, Ask, Visits, Profile) on any tab, tap the circle, then ask, for example "When do I go back to the doctor?". Saathi shows your question, then answers only from your saved visits.
 
 Everything is stored **on the phone** (localStorage and IndexedDB). There is no account and no server database.
 
@@ -81,7 +77,7 @@ Everything is stored **on the phone** (localStorage and IndexedDB). There is no 
 - **Noise:** silence detection adapts to background noise; the browser's noise suppression and echo cancellation are on.
 - **Didn't catch that:** Saathi asks again kindly. After two misses it offers typing or tapping.
 - **Mixed languages:** speech-to-text gets the expected languages and common Indian medicine names as key terms.
-- **No key, no credits or no internet:** a clear note instead of a silent fallback, pointing to the sample data. Recordings and transcripts are kept even if the summary fails.
+- **No key, no credits or no internet:** a clear note instead of a silent fallback, saying which key to add. Recordings and transcripts are kept even if the summary fails.
 
 ## Project layout
 
@@ -101,10 +97,13 @@ public/
   js/voice.js         Hear (Sarvam, Wispr or browser), speak, play recorded clips
   js/localize.js      Translates screens and powers the script toggle
   js/translit.js      Built-in romanisation for every Indian script (works offline)
-  js/sample.js        Loads sample data and fills in the sample visit
+  js/sample.js        Sample data loader (no longer offered in the app; kept for demos)
   js/schedule.js      Dose times from meal times; what's due now
   js/i18n.js          Languages, Hindi and English text, am/pm times, yes/no/later detection
-  js/ui.js            Shared pieces: pill icons, toggle row, language list, sample banner
+  js/ui.js            Shared pieces: pill icons, toggle row, language list
+  js/karaoke.js       Lights up the words on screen in step with Saathi's voice
+  js/ask.js           The Ask sheet, opened from the bottom bar
+  js/screens/splash.js  First-launch splash
   js/screens/*.js     Onboarding, home, record, confirm, reminder, visits, profile
 scripts/
   sample-script.json  The approved sample script (English source, hand-written Hindi)
@@ -137,6 +136,7 @@ This needs `SARVAM_API_KEY` and `ffmpeg`. The English-word dictionary for the to
 | `POST /api/summarize` | `{ transcript }` | Visit plan JSON |
 | `POST /api/parse` | `{ kind, text, language }` | `{ value, display }` |
 | `POST /api/fix` | `{ item, kind, correction }` | `{ item }` |
+| `POST /api/prescription` | `{ image: base64 JPEG/PNG, mime?, plan }` | `{ text, plan }`: the prescription's text and the plan with gaps filled |
 | `POST /api/ask` | `{ question, visits, profile, language }` | `{ answer }` |
 
 ## Limits of this prototype

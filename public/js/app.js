@@ -13,6 +13,9 @@ import { visits, visitDetail } from './screens/visits.js';
 import { profile } from './screens/profile.js';
 import { showReminder, isReminderOpen } from './screens/reminder.js';
 import { startLocalizer, setLanguage, setEnabled } from './localize.js';
+import { splash } from './screens/splash.js';
+import { askSheet } from './ask.js';
+import { startKaraoke } from './karaoke.js';
 
 let services = { transcription: false, language: false };
 let cleanup = null;
@@ -26,7 +29,7 @@ function go(hash) {
 function showBanner() {
   const missing = [];
   // No key, or the key has run out of credits: live listening, voices and summaries are off.
-  if (!services.language || !services.transcription) missing.push('Live listening, Saathi’s voice and visit summaries are off in this copy. Tap “Try with sample data” to see the full flow; its voices are built in.');
+  if (!services.language || !services.transcription) missing.push('Live listening, Saathi’s voice and visit summaries are off. Add SARVAM_API_KEY to the .env file and restart.');
   const el = $('#banner');
   // Setup shows its own note when someone tries to talk, so the banner waits until after setup.
   const inSetup = !store.profile || ['welcome', 'setup', ''].includes(currentRoute) && !(store.profile && store.profile.name && currentRoute === '');
@@ -49,6 +52,15 @@ function route() {
 
   const ctx = { go, services, id };
   let screen;
+  // First launch shows the splash once per visit, until setup is done.
+  let splashSeen = false;
+  try { splashSeen = sessionStorage.getItem('saathi-splash') === '1'; } catch { /* private mode */ }
+  if (!hasProfile && !splashSeen && page !== 'setup') {
+    $('#nav').hidden = true;
+    $('#banner').hidden = true;
+    cleanup = splash({ onStart: () => { try { sessionStorage.setItem('saathi-splash', '1'); } catch { /* ignore */ } location.hash === '#/welcome' ? route() : go('#/welcome'); } });
+    return;
+  }
   if (!hasProfile || page === 'welcome' || page === '') screen = hasProfile && page === '' ? () => home(ctx) : () => onboarding(ctx);
   else if (page === 'setup') screen = () => onboarding({ ...ctx, startAt: 'setup' });
   else if (page === 'home') screen = () => home(ctx);
@@ -63,8 +75,8 @@ function route() {
   $('#nav').hidden = !tab || !hasProfile;
   if (store.profile && store.profile.lang) setLanguage(store.profile.lang);
   const hi = store.profile && store.profile.lang === 'hi';
-  const navLabels = { home: hi ? 'होम' : 'Home', visits: hi ? 'मुलाक़ातें' : 'Visits', profile: hi ? 'प्रोफ़ाइल' : 'Profile' };
-  $$('#nav a').forEach((a) => {
+  const navLabels = { home: hi ? 'होम' : 'Home', ask: hi ? 'पूछें' : 'Ask', visits: hi ? 'मुलाक़ातें' : 'Visits', profile: hi ? 'प्रोफ़ाइल' : 'Profile' };
+  $$('#nav [data-tab]').forEach((a) => {
     a.classList.toggle('active', a.dataset.tab === tab);
     a.querySelector('span').textContent = navLabels[a.dataset.tab];
   });
@@ -109,6 +121,8 @@ async function boot() {
   window.addEventListener('saathi-stt-switched', () => { services.transcription = false; showBanner(); });
   window.addEventListener('saathi-key-unavailable', () => { services.transcription = false; services.language = false; voice.setServices(services); setEnabled(false); showBanner(); });
   window.addEventListener('hashchange', route);
+  $('#navask').addEventListener('click', askSheet);
+  startKaraoke();
   if (!location.hash) location.hash = store.profile && store.profile.name ? '#/home' : '#/welcome';
   else route();
   reminderClock();
