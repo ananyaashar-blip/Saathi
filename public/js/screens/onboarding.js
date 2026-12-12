@@ -1,7 +1,7 @@
 // First launch + casual setup.
 // One tap starts listening and the mic stays on: Saathi asks, listens, confirms, moves on.
 // The first sentence tells us the language; everything after is in that language.
-import { render, esc, bigMic, setListening, BARS, explain, toast, $, on, pickLanguage, scriptRow } from '../ui.js';
+import { render, esc, bigMic, setListening, BARS, explain, toast, $, on, pickLanguage, scriptRow, typeBtn } from '../ui.js';
 import { t, tl, LANGS, intentAsync, mentionsSaathi, formatTime, langPill } from '../i18n.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
@@ -173,7 +173,7 @@ export function onboarding({ go, startAt = 'hello' }) {
         <h1 lang="${(s.stage === 'hello' && !s.detectedText && !s.picked) || s.stage === 'unknown' ? 'en' : lang}" style="margin-top:8px"><span${sayTitle ? ` data-say="${esc(title)}"` : ''}>${esc(title)}</span></h1>
         ${sub ? `<p class="sub" lang="${lang}"><span${sayTitle ? ` data-say="${esc(sub)}"` : ''}>${esc(sub)}</span></p>` : ''}
         <div class="grow" style="display:flex;flex-direction:column;justify-content:center;gap:8px;width:100%">
-          ${s.stage === 'done' ? summary : `${bigMic('mic', s.on ? 'Pause listening' : 'Start listening')}
+          ${s.stage === 'done' ? summary : `<div class="mic-row">${bigMic('mic', s.on ? 'Pause listening' : 'Start listening')}${typeBtn('kbd', L(lang, 'Type instead', 'लिखकर बताइए')).replace('class="icon-btn"', `class="icon-btn${s.showType ? ' on' : ''}"`)}</div>
             <div class="status">${s.on && (s.phase === 'listen' || s.phase === 'heard') ? BARS : ''}</div>
             <p class="status" style="min-height:0">${esc(statusText)}</p>
             ${s.on && s.stage === 'q' ? `<p class="small">${L(lang, 'Tap the mic to pause', 'रोकने के लिए माइक दबाएँ')}</p>` : ''}
@@ -208,6 +208,8 @@ export function onboarding({ go, startAt = 'hello' }) {
     on(root, '#finish', 'click', finish);
     on(root, '#pick', 'click', () => pickLanguage(choose, null));
     on(root, '#nophone', 'click', () => decide('skip'));
+    // Keyboard beside the mic: type instead of speaking (and back again).
+    on(root, '#kbd', 'click', () => { s.showType = !s.showType; draw(); const el = $('#typed'); if (el) el.focus(); });
     on(root, '#typephone', 'click', () => { s.showType = true; draw(); const el = $('#typed'); if (el) el.focus(); });
     on(root, '#contact', 'click', async () => {
       try {
@@ -220,7 +222,9 @@ export function onboarding({ go, startAt = 'hello' }) {
     if (form) form.addEventListener('submit', (e) => {
       e.preventDefault();
       const v = $('#typed').value.trim();
-      if (v) { s.typed = v; decide('typed'); }
+      if (!v) return;
+      // Listening already: hand the words to it. Not started yet: start, and use these words first.
+      if (s.on) { s.typed = v; decide('typed'); } else { s.pendingTyped = v; start(); }
     });
   }
 
@@ -260,6 +264,7 @@ export function onboarding({ go, startAt = 'hello' }) {
   }
 
   async function hear(languages) {
+    if (s.pendingTyped) { const text = s.pendingTyped; s.pendingTyped = ''; return { text, language: s.lang }; }
     ctl = new AbortController();
     try {
       return await voice.hear({

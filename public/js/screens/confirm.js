@@ -1,6 +1,6 @@
 // Read back and confirm: every medicine, test and the next visit on one screen.
 // Fix any one by voice; anything unclear gets no reminder until the person confirms it.
-import { render, esc, $, $$, on, toast, explain, miniMic, setListening, SPEAKER_SVG, CHECK_SVG, pillIcon, scriptRow } from '../ui.js';
+import { render, esc, $, $$, on, toast, explain, miniMic, typeBtn, setListening, SPEAKER_SVG, CHECK_SVG, pillIcon, scriptRow } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
@@ -9,7 +9,7 @@ import { doseTime, nextDose, todayIso } from '../schedule.js';
 import { showReminder } from './reminder.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
-const UPLOAD_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#032935" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h7"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 17l-5-5-9 9"/><path d="M18 9V2M15 5l3-3 3 3"/></svg>';
+const UPLOAD_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h7"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 17l-5-5-9 9"/><path d="M18 9V2M15 5l3-3 3 3"/></svg>';
 const CAMERA_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const GALLERY_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-9 9"/></svg>';
 
@@ -84,7 +84,8 @@ export function confirm({ go, id }) {
       <div class="stack">${slotCards(list)}${list.map((it, k) => (it.kind === 'medicine' ? '' : card(it, k))).join('')}</div>
       <div class="grow"></div>
       <p class="small" style="text-align:center">${s.reading_rx ? L(lang, 'Reading the prescription…', 'पर्ची पढ़ रही हूँ…') : s.micOn ? L(lang, 'Listening…', 'सुन रही हूँ…') : L(lang, 'Or just say “all correct”, or tell me which one to change.', 'या बस “सब सही है” कहिए, या बताइए क्या बदलना है।')}</p>
-      <div class="row">${miniMic('cmic')}
+      ${s.typing ? `<form class="row" id="cform"><input class="text-input grow" id="ctext" lang="${lang}" autocomplete="off" placeholder="${L(lang, 'e.g. “All correct” or “Amlodipine is 5 mg”', 'जैसे “सब सही है” या “Amlodipine 5 mg है”')}"><button class="btn primary" type="submit">OK</button></form>` : ''}
+      <div class="row">${miniMic('cmic')}${typeBtn('ckbd', L(lang, 'Type instead', 'लिखकर बताइए')).replace('class="icon-btn"', `class="icon-btn${s.typing ? ' on' : ''}"`)}
         <button class="upload-btn" id="upload" type="button" aria-label="${L(lang, 'Add a photo of the prescription', 'पर्ची की फ़ोटो जोड़ें')}" ${s.reading_rx ? 'disabled' : ''}>${s.reading_rx ? '<span class="spinner sm"></span>' : UPLOAD_SVG}</button>
         <button class="btn primary big grow" id="all">${L(lang, 'Set My Reminders', 'मेरे रिमाइंडर लगाओ')}</button></div>
       <input type="file" accept="image/*" capture="environment" id="rxcam" hidden>
@@ -96,6 +97,9 @@ export function confirm({ go, id }) {
     on(root, '#all', 'click', confirmAll);
     on(root, '#cmic', 'click', voiceConfirm);
     on(root, '#upload', 'click', uploadSheet);
+    on(root, '#ckbd', 'click', () => { s.typing = !s.typing; draw(); const el = $('#ctext'); if (el) el.focus(); });
+    const cform = $('#cform');
+    if (cform) cform.addEventListener('submit', (e) => { e.preventDefault(); const v = $('#ctext').value.trim(); if (v) { s.typing = false; handleSaid(v); } });
     ['#rxcam', '#rxpick'].forEach((sel) => { const el = $(sel); if (el) el.addEventListener('change', () => { if (el.files && el.files[0]) readPrescription(el.files[0]); }); });
     $$('[data-fix]', root).forEach((b) => b.addEventListener('click', () => fixByVoice(Number(b.dataset.fix))));
     $$('[data-type]', root).forEach((b) => b.addEventListener('click', () => { s.editing = Number(b.dataset.type); draw(); }));
@@ -252,13 +256,18 @@ export function confirm({ go, id }) {
       const r = await voice.hear({ lang, languages: [lang, 'en'], signal: ctl.signal });
       s.micOn = false;
       if (!r || !r.text) { toast(t('notHeard', lang)); return draw(); }
-      if (intentOf(r.text) === 'yes') return confirmAll();
-      // Otherwise treat it as a correction to whichever item it names.
-      const list = items();
-      const k = list.findIndex((it) => r.text.toLowerCase().includes(String(it.data.name || '').toLowerCase().slice(0, 5)));
-      if (k >= 0) { s.busy = k; draw(); await applyCorrection(k, r.text); s.busy = null; }
-      else toast(L(lang, 'Which one should I change? Tap “Fix” next to it.', 'कौन-सी बदलनी है? उसके पास “बदलें” दबाइए।'));
+      return handleSaid(r.text);
     } catch (err) { s.micOn = false; toast(explain(err)); }
+    draw();
+  }
+
+  // Said or typed: "all correct" sets the reminders; anything else corrects the medicine it names.
+  async function handleSaid(text) {
+    if (intentOf(text) === 'yes') return confirmAll();
+    const list = items();
+    const k = list.findIndex((it) => text.toLowerCase().includes(String(it.data.name || '').toLowerCase().slice(0, 5)));
+    if (k >= 0) { s.busy = k; draw(); try { await applyCorrection(k, text); } catch (err) { toast(explain(err)); } s.busy = null; }
+    else toast(L(lang, 'Which one should I change? Tap “Fix” next to it.', 'कौन-सी बदलनी है? उसके पास “बदलें” दबाइए।'));
     draw();
   }
 

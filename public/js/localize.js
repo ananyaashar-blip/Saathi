@@ -42,6 +42,15 @@ function wantsTranslation(text, noTr, force) {
 }
 
 // The text a node should show, or null if part of it is still being fetched.
+// Latin letters follow English writing rules: full stops instead of "।", and a capital letter
+// at the start of the text and of every sentence ("aap kaise hain? main theek hoon." -> "Aap kaise hain? Main theek hoon.").
+export function sentenceCase(text) {
+  return String(text)
+    .replace(/\s*[।॥]/g, '.')
+    .replace(/^([\s"“‘'(]*)([a-z])/, (m, pre, c) => pre + c.toUpperCase())
+    .replace(/([.!?]["”’']?\s+["“‘'(]*)([a-z])/g, (m, pre, c) => pre + c.toUpperCase());
+}
+
 function render(src, noTr, force) {
   let text = src;
   if (enabled && trApi && wantsTranslation(text, noTr, force)) {
@@ -59,7 +68,7 @@ function render(src, noTr, force) {
       if (enabled && romApi) pending.rom.add(text.trim());
       rom = romanizeOffline(text.trim(), lang);
     }
-    text = text.replace(text.trim(), rom);
+    text = text.replace(text.trim(), sentenceCase(rom));
   }
   return text;
 }

@@ -62,6 +62,8 @@ All 22 scheduled languages plus English: Assamese, Bengali, Bodo, Dogri, Gujarat
    - It asks about a single meal only if the meals answer left it out. If you say you skip a meal ("no, I don't eat lunch"), Saathi never makes up a time: it gently encourages three meals a day and suggests a time that fits between your other meals.
    - Saathi fetches its next lines while you're still answering, so replies start sooner. It speaks at a brisker pace from the voice itself (not by speeding up playback); Profile has Slower / Normal / Quicker.
    - Questions appear only in your language, with balanced lines.
+   - A keyboard button beside the mic (in setup, Ask and Confirm) lets you type instead of speaking.
+   - In Latin script, text follows English writing rules: every sentence starts with a capital letter, with English punctuation.
    - Any way of saying yes confirms an answer: "haan", "haan ji", "ji haan", "ji", "theek hai", "yes", and the everyday equivalents in every language.
    - After setup, an example doctor visit (with medicines and reminders) is added so Home and Visits have something to show. Profile → **Remove the example visit** clears it.
    - While Saathi talks, the words on screen light up in step with the voice: a soft teal-to-pink glow moves through the text as it's spoken.
@@ -71,7 +73,7 @@ All 22 scheduled languages plus English: Assamese, Bengali, Bodo, Dogri, Gujarat
 5. **Read back and confirm.** Medicines are grouped into **one card per time of day** ("after breakfast · 8:15 am"). Each medicine shows a pill icon drawn to its shape, size and colour, plus its name, dose and how many to take. Fix anything by voice or by typing, or tap the photo button beside the mic to **add the prescription** (take a photo or pick one from the gallery): Sarvam's Document AI reads it and fills in doses and medicines the visit left unclear. Unclear medicines get **no reminder** until confirmed, or are marked "ask the doctor". **Set My Reminders** finishes.
 6. **Spoken reminders.** Dose times come from your meal times (15 minutes after food, 15 before, or 30 minutes before bed), shown as am/pm. A reminder styled like a phone's home-screen notification speaks to you; answer "taken" or "later" by voice or with big buttons. Later snoozes 10 minutes, up to 3 times.
 7. **Home and visits.** Today's medicines appear as the same time-of-day cards. Each visit keeps its summary, transcript and audio, and everything can be read aloud or translated.
-8. **Ask anything.** Tap **Ask** in the bottom bar (Home, Ask, Visits, Profile) on any tab, tap the circle, then ask, for example "When do I go back to the doctor?". Saathi shows your question, then answers only from your saved visits.
+8. **Ask anything.** Tap **Ask** in the bottom bar (Home, Ask, Visits, Profile) on any tab: it opens already listening. If it's too noisy to hear you, Saathi says so and offers **Try again** or **Type it**; the keyboard button turns Ask into a chat at any time. Ask, for example "When do I go back to the doctor?". Saathi shows your question, then answers only from your saved visits.
 
 Everything is stored **on the phone** (localStorage and IndexedDB). There is no account and no server database.
 

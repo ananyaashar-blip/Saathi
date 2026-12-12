@@ -39,6 +39,12 @@ export function bigMic(id = 'mic', label = 'Tap to talk') {
   </div>`;
 }
 
+// Typing as a backup to the voice: a round button with a keyboard, next to a mic.
+export const KEYBOARD_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6.5 14h.01M17.5 14h.01M9.5 14h5"/></svg>';
+export function typeBtn(id = 'kbd', label = 'Type instead') {
+  return `<button class="icon-btn" id="${id}" type="button" aria-label="${esc(label)}">${KEYBOARD_SVG}</button>`;
+}
+
 export function miniMic(id = 'minimic', label = 'Answer by voice') {
   return `<div class="mini-wrap" id="${id}-wrap">
     <div class="ring"></div><div class="ring"></div>
@@ -76,11 +82,11 @@ export function pickLanguage(onPick, current, opts = {}) {
     const lead = opts.lead || '';
     box.innerHTML = `<div class="sheet-bg" id="langbg"><div class="sheet" role="dialog" aria-label="${esc(title)}" style="text-align:left">
       <p class="eyebrow" data-keep>${esc(title)}</p>
-      ${lead ? `<p class="small" style="color:#fff" data-keep>${esc(lead)}</p>` : ''}
+      ${lead ? `<p class="small" data-keep>${esc(lead)}</p>` : ''}
       <div class="lang-grid">${Object.entries(LANGS).map(([code, l]) => `
         <button class="lang-opt${code === current ? ' on' : ''}" data-code="${code}" lang="${code}" data-keep>
           <b dir="auto">${esc(l.native)}</b><span>${esc(l.name)}</span></button>`).join('')}</div>
-      ${opts.skipLabel ? `<button class="btn ghost" id="langskip" data-keep style="border-color:rgba(255,255,255,.55);color:#fff;background:transparent">${esc(opts.skipLabel)}</button>` : ''}
+      ${opts.skipLabel ? `<button class="btn ghost" id="langskip" data-keep>${esc(opts.skipLabel)}</button>` : ''}
       <button class="link" id="langclose" data-keep style="align-self:center">Close</button></div></div>`;
     const close = () => { box.innerHTML = ''; };
     box.querySelector('#langclose').onclick = close;

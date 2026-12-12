@@ -7,6 +7,7 @@ import { formatTime, formatDate, t, translateText, slotLabel } from '../i18n.js'
 import { showReminder } from './reminder.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
+const DOCTOR_SVG = '<svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="32" cy="19" r="9"/><path d="M14 56v-4c0-9 7-15 15-15h6c8 0 15 6 15 15v4"/><path d="M26 37l6 8 6-8"/><path d="M22 39v8a5 5 0 0 0 10 0"/><circle cx="43" cy="47" r="3"/><path d="M43 44v-6"/></svg>';
 // Toggle on the left, read-aloud on the right, just below the greeting.
 const homeRow = (right) => scriptRow('', '').replace('<span class="grow"></span>', '').replace('</button></div>', `</button><span class="grow"></span>${right}</div>`);
 
@@ -35,8 +36,9 @@ export function home({ go }) {
         </div>`
       : doses.length
         ? `<div class="card teal"><h2>${L(lang, 'That’s everything for today!', 'आज की सारी दवाइयाँ हो गईं!')}</h2><p class="sub">${L(lang, `Well done, ${p.name} ji.`, `शाबाश, ${p.name} जी।`)}</p></div>`
-        : `<div class="card teal stack"><h2>${L(lang, 'No medicines yet', 'अभी कोई दवा नहीं')}</h2>
-           <p class="sub">${L(lang, 'Record your next doctor visit and I’ll set your reminders.', 'अगली बार डॉक्टर के पास जाएँ तो रिकॉर्ड कीजिए, मैं रिमाइंडर लगा दूँगी।')}</p></div>`;
+        : `<div class="first-visit">${DOCTOR_SVG}
+             <h2>${L(lang, 'No medicines yet', 'अभी कोई दवा नहीं')}</h2>
+             <p>${L(lang, 'Record your next doctor visit, and I’ll set your reminders.', 'अगली बार डॉक्टर के पास जाएँ तो रिकॉर्ड कीजिए, मैं रिमाइंडर लगा दूँगी।')}</p></div>`;
 
     // One card per time of day, every medicine taken then: pill, name, dose, how many.
     const groups = [];
@@ -91,7 +93,7 @@ export function home({ go }) {
       ${aheadList}
       ${latestCard}
       <div class="grow"></div>
-      <a class="btn primary big" href="#/record">${MIC_SVG.replace('<svg', '<svg width="24" height="24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"')} ${L(lang, 'Record my visit', 'डॉक्टर की बात रिकॉर्ड करें')}</a>
+      <a class="btn primary big" href="#/record">${MIC_SVG.replace('<svg', '<svg width="24" height="24" fill="none" stroke="#032935" stroke-width="2.2" stroke-linecap="round"')} ${L(lang, 'Record my visit', 'डॉक्टर की बात रिकॉर्ड करें')}</a>
       ${next ? `<button class="link" id="test" style="align-self:center">${L(lang, 'Try a reminder now', 'अभी रिमाइंडर सुनें')}</button>` : ''}
     `);
 
