@@ -14,7 +14,11 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '40mb' }));
-app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));
+// Always check for a newer copy, so a phone never mixes old and new screens after an update.
+app.use(express.static(path.join(__dirname, '..', 'public'), {
+  extensions: ['html'],
+  setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache')
+}));
 
 const today = () => new Date().toISOString().slice(0, 10);
 
