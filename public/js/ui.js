@@ -40,6 +40,7 @@ export function bigMic(id = 'mic', label = 'Tap to talk') {
 }
 
 // Typing as a backup to the voice: a round button with a keyboard, next to a mic.
+export const SEND_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>';
 export const KEYBOARD_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6.5 14h.01M17.5 14h.01M9.5 14h5"/></svg>';
 export function typeBtn(id = 'kbd', label = 'Type instead') {
   return `<button class="icon-btn" id="${id}" type="button" aria-label="${esc(label)}">${KEYBOARD_SVG}</button>`;

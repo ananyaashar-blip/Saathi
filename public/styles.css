@@ -217,15 +217,15 @@ p { margin: 0; line-height: 1.5; }
 
 /* Latin letters look larger than Indian scripts at the same size; scale them down a little. */
 html[data-script="latin"] #app { font-size-adjust: 0.46; }
+/* Text that is English in both modes (medicine names, times, the app's English labels) keeps its size. */
+html[data-script="latin"] #app :is([data-notr], [data-keep], [lang="en"], .med-card .time, .slot-time) { font-size-adjust: none; }
 .sample-try { align-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid #BFDCE6; background: rgba(255,255,255,.7); color: var(--teal-text); font-size: 14px; font-weight: 600; text-decoration: none; }
 .key-note { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--pink-soft); border: 1px solid #F1D3F7; color: var(--plum); }
 .key-note p { font-size: 13.5px; line-height: 1.45; }
 .key-note b { font-weight: 600; }
 
 /* Ask, in the bottom bar: a small pink circle with the mic. */
-.nav .nav-ask { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: none; background: transparent; padding: 0; font-size: 12.5px; font-weight: 500; color: var(--faint); }
-.nav .nav-ask i { width: 34px; height: 34px; border-radius: 50%; background: var(--teal); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(44,127,154,.25); }
-.nav .nav-ask svg { width: 18px; height: 18px; stroke: #fff; fill: none; stroke-width: 2.2; }
+.nav .nav-ask { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: none; background: transparent; padding: 0; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--faint); }
 
 /* While Saathi talks: said words dark, a teal-to-pink glow on the current word, words to come pale. */
 .saying { background-image: linear-gradient(90deg, var(--navy) 0%, var(--navy) 45%, #2C7F9A 48.5%, #F4A5FF 50%, #B9B2C2 53%, #B9B2C2 100%); background-size: 220% 100%; background-repeat: no-repeat; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
@@ -350,3 +350,13 @@ html[data-script="latin"] #app { font-size-adjust: 0.46; }
 .tr-tag { margin-top: 4px; font-size: 12.5px; font-weight: 600; color: var(--teal-text); }
 .sticky-cta .btn { width: 100%; }
 .med-card .name span { white-space: nowrap; }
+/* Tertiary: Choose language, small capitals, underlined. */
+.lang-link { margin: 0; min-height: 44px; padding: 0 4px; border: none; background: transparent; color: var(--teal-text); font: inherit; font-size: 13px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; }
+/* Typing: the mic steps back, smaller and lighter, to make room for the text box. */
+.mic-stage { transition: height .25s ease; }
+.mic-stage.typing { height: 128px; }
+.mic-stage.typing .mic-wrap { transform: scale(.6); transform-origin: 50% 0; opacity: .55; transition: transform .25s ease, opacity .25s ease; }
+.mic-stage.typing .mic-status { top: 96px; font-size: 15px; color: var(--muted); }
+.mic-stage .mic-wrap { transition: transform .25s ease, opacity .25s ease; }
+/* Send: a round pink button with an arrow, in place of "OK". */
+.send-btn { width: 48px; height: 48px; flex-shrink: 0; border-radius: 50%; border: none; background: var(--pink); color: var(--navy); display: flex; align-items: center; justify-content: center; padding: 0; box-shadow: 0 6px 16px rgba(217,127,230,.3); }

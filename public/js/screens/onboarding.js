@@ -1,7 +1,7 @@
 // First launch + casual setup.
 // One tap starts listening and the mic stays on: Saathi asks, listens, confirms, moves on.
 // The first sentence tells us the language; everything after is in that language.
-import { render, esc, bigMic, setListening, BARS, explain, toast, $, on, pickLanguage, scriptRow, typeBtn } from '../ui.js';
+import { render, esc, bigMic, setListening, BARS, explain, toast, $, on, pickLanguage, scriptRow, typeBtn, SEND_SVG } from '../ui.js';
 import { t, tl, LANGS, intentAsync, mentionsSaathi, formatTime, langPill } from '../i18n.js';
 import { api } from '../api.js';
 import { store } from '../store.js';
@@ -155,11 +155,11 @@ export function onboarding({ go, startAt = 'hello' }) {
     const phoneStep = cur && cur.kind === 'phone';
     const typeBox = s.showType && s.stage !== 'done'
       ? `<form id="typeform" class="row"><input class="text-input" id="typed" ${phoneStep ? 'type="tel" inputmode="tel"' : ''} placeholder="${s.stage === 'hello' ? 'Type your name' : phoneStep ? L(lang, 'Phone number', 'फ़ोन नंबर') : L(lang, 'Type your answer', 'अपना जवाब लिखें')}" autocomplete="off">
-         <button class="btn primary" type="submit">OK</button></form>` : '';
+         <button class="send-btn" type="submit" aria-label="${L(lang, 'Send', 'भेजें')}">${SEND_SVG}</button></form>` : '';
 
     // Bottom row: keyboard on the far left; Choose language on the far right until the language is known.
     const choose = (s.stage === 'hello' && !s.detectedText) || s.stage === 'unknown'
-      ? `<button class="btn ghost lang-btn" id="pick" type="button" data-keep>${GLOBE_SVG} ${s.picked ? L(lang, 'Change language', 'भाषा बदलें') : 'Choose language'}</button>` : '';
+      ? `<button class="lang-link" id="pick" type="button" data-keep>${s.picked ? L(lang, 'Change language', 'भाषा बदलें') : 'Choose language'}</button>` : '';
     const foot = s.stage !== 'done'
       ? `<div class="setup-foot">${typeBtn('kbd', L(lang, 'Type instead', 'लिखकर बताइए')).replace('class="icon-btn"', `class="icon-btn${s.showType ? ' on' : ''}"`)}<span class="grow"></span>${choose}</div>` : '';
     // Language chip on the left once Saathi knows it; the script toggle always on the right.
@@ -178,7 +178,7 @@ export function onboarding({ go, startAt = 'hello' }) {
         <h1 lang="${(s.stage === 'hello' && !s.detectedText && !s.picked) || s.stage === 'unknown' ? 'en' : lang}" style="margin-top:8px"><span${sayTitle ? ` data-say="${esc(title)}"` : ''}>${esc(title)}</span></h1>
         ${sub ? `<p class="sub" lang="${lang}"><span${sayTitle ? ` data-say="${esc(sub)}"` : ''}>${esc(sub)}</span></p>` : ''}
         <div class="grow" style="display:flex;flex-direction:column;justify-content:center;gap:8px;width:100%">
-          ${s.stage === 'done' ? summary : `<div class="mic-stage">${bigMic('mic', s.on ? 'Pause listening' : 'Tap to speak')}
+          ${s.stage === 'done' ? summary : `<div class="mic-stage${s.showType ? ' typing' : ''}">${bigMic('mic', s.on ? 'Pause listening' : 'Tap to speak')}
             <p class="mic-status" aria-live="polite">${esc(statusText)}</p></div>`}
         </div>
         <div class="stack" style="width:100%">

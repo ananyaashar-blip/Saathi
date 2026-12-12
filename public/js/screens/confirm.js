@@ -1,6 +1,6 @@
 // Read back and confirm: every medicine, test and the next visit on one screen.
 // Fix any one by voice; anything unclear gets no reminder until the person confirms it.
-import { render, esc, $, $$, on, toast, explain, miniMic, typeBtn, setListening, SPEAKER_SVG, CHECK_SVG, pillIcon, scriptRow, SCRIPT_TOGGLE } from '../ui.js';
+import { render, esc, $, $$, on, toast, explain, miniMic, typeBtn, setListening, SPEAKER_SVG, CHECK_SVG, pillIcon, scriptRow, SCRIPT_TOGGLE, SEND_SVG } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
@@ -84,7 +84,7 @@ export function confirm({ go, id }) {
       <div class="stack">${slotCards(list)}${list.map((it, k) => (it.kind === 'medicine' ? '' : card(it, k))).join('')}</div>
       <div class="grow"></div>
       <p class="small" style="text-align:center">${s.reading_rx ? L(lang, 'Reading the prescription…', 'पर्ची पढ़ रही हूँ…') : s.micOn ? L(lang, 'Listening…', 'सुन रही हूँ…') : L(lang, 'Or just say “all correct”, or tell me which one to change.', 'या बस “सब सही है” कहिए, या बताइए क्या बदलना है।')}</p>
-      ${s.typing ? `<form class="row" id="cform"><input class="text-input grow" id="ctext" lang="${lang}" autocomplete="off" placeholder="${L(lang, 'e.g. “All correct” or “Amlodipine is 5 mg”', 'जैसे “सब सही है” या “Amlodipine 5 mg है”')}"><button class="btn primary" type="submit">OK</button></form>` : ''}
+      ${s.typing ? `<form class="row" id="cform"><input class="text-input grow" id="ctext" lang="${lang}" autocomplete="off" placeholder="${L(lang, 'e.g. “All correct” or “Amlodipine is 5 mg”', 'जैसे “सब सही है” या “Amlodipine 5 mg है”')}"><button class="send-btn" type="submit" aria-label="${L(lang, 'Send', 'भेजें')}">${SEND_SVG}</button></form>` : ''}
       <div class="row">${miniMic('cmic')}${typeBtn('ckbd', L(lang, 'Type instead', 'लिखकर बताइए')).replace('class="icon-btn"', `class="icon-btn${s.typing ? ' on' : ''}"`)}
         <button class="upload-btn" id="upload" type="button" aria-label="${L(lang, 'Add a photo of the prescription', 'पर्ची की फ़ोटो जोड़ें')}" ${s.reading_rx ? 'disabled' : ''}>${s.reading_rx ? '<span class="spinner sm"></span>' : UPLOAD_SVG}</button>
         <button class="btn primary big grow" id="all">${L(lang, 'Set My Reminders', 'मेरे रिमाइंडर लगाओ')}</button></div>

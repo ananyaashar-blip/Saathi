@@ -76,7 +76,7 @@ function route() {
   $('#nav').hidden = !tab || !hasProfile;
   if (store.profile && store.profile.lang) setLanguage(store.profile.lang);
   const hi = store.profile && store.profile.lang === 'hi';
-  const navLabels = { home: hi ? 'होम' : 'Home', ask: hi ? 'पूछें' : 'Ask', visits: hi ? 'मुलाक़ातें' : 'Visits', profile: hi ? 'प्रोफ़ाइल' : 'Profile' };
+  const navLabels = { home: hi ? 'होम' : 'Home', ask: hi ? 'मदद' : 'Helper', visits: hi ? 'मुलाक़ातें' : 'Visits', profile: hi ? 'प्रोफ़ाइल' : 'Profile' };
   $$('#nav [data-tab]').forEach((a) => {
     a.classList.toggle('active', a.dataset.tab === tab);
     a.querySelector('span').textContent = navLabels[a.dataset.tab];

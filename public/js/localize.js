@@ -48,7 +48,7 @@ function wantsTranslation(text, noTr, force) {
 // ("मुलाक़ातें" is "Mulakatein", not "Muqabaten"). Everything else goes through the converter.
 const LATIN_FIXED = {
   hi: {
-    'होम': 'Home', 'पूछें': 'Poochhein', 'मुलाक़ातें': 'Mulakatein', 'प्रोफ़ाइल': 'Profile',
+    'होम': 'Home', 'पूछें': 'Poochhein', 'मदद': 'Madad', 'मदद के लिए': 'Madad ke liye', 'मुलाक़ातें': 'Mulakatein', 'प्रोफ़ाइल': 'Profile',
     'आज': 'Aaj', 'ले ली': 'Le li', 'छूट गई': 'Chhoot gayi', 'आने वाली': 'Aane wali', 'बाद में': 'Baad mein',
     'अगली दवा': 'Agli dawa', 'आने वाला': 'Aane wala', 'पिछली बार': 'Pichhli baar', 'दवाइयाँ': 'Dawaiyan',
     'सारांश': 'Saaraansh', 'पूरी बात': 'Poori baat', 'ऑडियो': 'Audio', 'आपकी मुलाक़ातें': 'Aapki mulakatein',

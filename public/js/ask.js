@@ -53,8 +53,8 @@ export function askSheet() {
         : `<div class="ask-foot"><div class="mic-row">${bigMic('askmic', L(lang, 'Ask another question', 'और पूछें'))}${typeBtn('askkbd', L(lang, 'Type instead', 'लिखकर पूछें'))}</div>
             <p class="small">${L(lang, 'Tap to ask another', 'और पूछने के लिए दबाइए')}</p></div>`;
     }
-    box.innerHTML = `<div class="sheet-bg" id="askbg"><div class="sheet ask-sheet" role="dialog" aria-label="${L(lang, 'Ask Saathi', 'साथी से पूछें')}">
-      <div class="ask-head"><h2>${L(lang, 'Ask Saathi', 'साथी से पूछें')}</h2><button class="ask-close" id="askclose" aria-label="${L(lang, 'Close', 'बंद करें')}">${CLOSE_SVG}</button></div>
+    box.innerHTML = `<div class="sheet-bg" id="askbg"><div class="sheet ask-sheet" role="dialog" aria-label="${L(lang, 'Helper', 'मदद')}">
+      <div class="ask-head"><h2>${L(lang, 'Helper', 'मदद')}</h2><button class="ask-close" id="askclose" aria-label="${L(lang, 'Close', 'बंद करें')}">${CLOSE_SVG}</button></div>
       ${body}${foot}</div></div>`;
     if (s.mode === 'answered') { const w = $('#askmic-wrap', box); if (w) w.style.cssText = 'width:84px;height:84px;margin:0'; }
     if (s.mode === 'listen') setListening('askmic', true);
@@ -109,7 +109,7 @@ export function askSheet() {
       const visits = store.visits.filter((v) => v.confirmed).map((v) => ({ date: v.date, plan: v.plan }));
       // Today's doses at the person's own meal times, so "when do I take…" gets their real time.
       const schedule = dosesFor().map((d) => ({ medicine: d.med.name, dose: d.med.dose, amount: d.med.amount, meal: d.meal, food: d.med.food, time: formatTime(d.time, 'en'), status: d.status }));
-      const r = await api.ask(question, visits, { name: p.name, meals: p.meals }, lang, { schedule, pace: voice.pace });
+      const r = await api.ask(question, visits, { meals: p.meals }, lang, { schedule, pace: voice.pace });
       answer = r.answer;
       voice.provide(answer, lang, r.audios, r.mime);
     } catch (err) { answer = explain(err); }
