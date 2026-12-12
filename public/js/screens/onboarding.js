@@ -446,6 +446,8 @@ export function onboarding({ go, startAt = 'hello' }) {
       return { text, value: v, saved: parts.length ? parts.join(' · ') : (r.display || text) };
     }
     let saved = r.display || r.value || text;
+    // Saathi says it back to them: "my son Ravi" becomes "your son Ravi".
+    if (q.kind === 'carer') saved = toYour(saved);
     if (['breakfast', 'lunch', 'dinner'].includes(q.kind) && r.value) saved = formatTime(r.value, s.lang);
     return { text, value: r.value || text, saved };
   }
@@ -524,6 +526,14 @@ export function onboarding({ go, startAt = 'hello' }) {
 
   draw();
   return () => { alive = false; decide('pause'); };
+}
+
+// "my son Ravi" -> "your son Ravi"; "मेरा बेटा" -> "आपका बेटा" (and मेरी/मेरे).
+function toYour(text) {
+  return String(text)
+    .replace(/\bmy\b/gi, (m) => (m[0] === 'M' ? 'Your' : 'your'))
+    .replace(/\bmera\b/gi, 'aapka').replace(/\bmeri\b/gi, 'aapki').replace(/\bmere\b/gi, 'aapke')
+    .replace(/मेरा/g, 'आपका').replace(/मेरी/g, 'आपकी').replace(/मेरे/g, 'आपके');
 }
 
 // "Namaste, Asha ji! So lovely…" -> ["Namaste, Asha ji!", "So lovely…"]

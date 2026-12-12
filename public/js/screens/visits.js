@@ -6,6 +6,8 @@ import { voice, PLAYBACK_RATE } from '../voice.js';
 import { api } from '../api.js';
 import { formatDate, formatTime, t, LANGS, translateText } from '../i18n.js';
 import { doseTime } from '../schedule.js';
+import { UPLOAD_SVG, prescriptionSheet, readPrescription, prescriptionUrl } from '../rx.js';
+const STOP_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 
@@ -36,7 +38,7 @@ export function visitDetail({ id, go }) {
   const lang = p.lang || 'hi';
   const v = store.visit(id);
   if (!v) { go('#/visits'); return () => {}; }
-  const s = { tab: 'summary', translated: false, busy: false, cache: {}, reading: false, audioUrl: null, open: {}, lineTr: {} };
+  const s = { tab: 'summary', translated: lang !== 'en', rxUrl: null, rxBusy: false, busy: false, cache: {}, reading: false, audioUrl: null, open: {}, lineTr: {} };
 
   function summaryRows() {
     const pl = v.plan;
@@ -69,7 +71,7 @@ export function visitDetail({ id, go }) {
     } else if (s.tab === 'transcript') {
       const raw = v.transcript || [];
       // Lines said in English (the doctor often switches): underlined; a tap shows them in the person's language and back.
-      const english = raw.map((l) => lang !== 'en' && !s.translated && (l.lang === 'en' || (!l.lang && /^[\x00-\x7F‘’“”…–—]+$/.test(l.text || '') && /[a-z]{3}/i.test(l.text || ''))));
+      const english = raw.map((l) => lang !== 'en' && (l.lang === 'en' || (!l.lang && /^[\x00-\x7F‘’“”…–—]+$/.test(l.text || '') && /[a-z]{3}/i.test(l.text || ''))));
       const lines = await Promise.all(raw.map(async (l, i) => {
         if (!english[i]) return { ...l, text: await translated(l.text) };
         if (!s.open[i]) return { ...l };
@@ -83,28 +85,44 @@ export function visitDetail({ id, go }) {
         : `<p>${esc(l.text)}</p>`;
       body = `${english.some(Boolean) ? `<p class="small">${L(lang, `Tap an English line to see it in ${LANGS[lang].name}.`, 'अंग्रेज़ी वाली लाइन दबाइए, हिंदी में दिखेगी।')}</p>` : ''}
         <div class="card stack">${lines.length ? lines.map((l, i) => `<div class="transcript-line ${l.who === 'patient' ? 'you' : 'doc'}"><p class="eyebrow">${esc(l.at)}${l.who ? ' · ' + esc(whoLabel(l.who)) : ''}</p>${lineHtml(l, i)}</div>`).join('') : L(lang, 'No transcript saved.', 'कोई बातचीत सेव नहीं है।')}</div>`;
+    } else if (s.tab === 'prescription') {
+      // The prescription photo and what Saathi read from it; add one (or a clearer one) from here.
+      const read = v.rxText ? `<div class="card stack"><p class="eyebrow">${L(lang, 'What I read', 'मैंने क्या पढ़ा')}</p><p data-notr style="white-space:pre-line;font-size:15px">${esc(v.rxText)}</p></div>` : '';
+      body = s.rxBusy
+        ? `<div class="card stack center"><span class="spinner"></span><p>${L(lang, 'Reading the prescription…', 'पर्ची पढ़ रही हूँ…')}</p></div>`
+        : v.hasRx
+          ? `${s.rxUrl ? `<img class="rx-photo" src="${s.rxUrl}" alt="${L(lang, 'Photo of the prescription', 'पर्ची की फ़ोटो')}">` : ''}${read}
+             <button class="btn ghost" id="addrx">${UPLOAD_SVG} ${L(lang, 'Add a new photo', 'नई फ़ोटो जोड़ें')}</button>`
+          : `<div class="first-visit" style="padding:20px 8px">${UPLOAD_SVG.replace('width="22" height="22"', 'width="56" height="56"')}
+               <h2>${L(lang, 'No prescription yet', 'अभी कोई पर्ची नहीं')}</h2>
+               <p>${L(lang, 'Add a photo of the doctor’s prescription. I’ll read it and fill in any doses I missed.', 'डॉक्टर की पर्ची की फ़ोटो जोड़िए। मैं उसे पढ़कर छूटी हुई खुराक भर दूँगी।')}</p></div>
+             <button class="btn primary" id="addrx">${L(lang, 'Add the prescription', 'पर्ची जोड़ें')}</button>`;
     } else {
       body = s.audioUrl
         ? `<div class="card teal stack center"><p>${L(lang, 'Full recording', 'पूरी रिकॉर्डिंग')}</p><audio controls src="${s.audioUrl}" style="width:100%" data-rate></audio></div>`
         : `<p class="card">${L(lang, 'No recording saved on this phone.', 'इस फ़ोन पर रिकॉर्डिंग सेव नहीं है।')}</p>`;
     }
-    const tabs = [['summary', L(lang, 'Summary', 'सारांश')], ['transcript', L(lang, 'Transcript', 'पूरी बात')], ['audio', L(lang, 'Audio', 'ऑडियो')]];
+    const tabs = [['summary', L(lang, 'Summary', 'सारांश')], ['transcript', L(lang, 'Transcript', 'पूरी बात')], ['prescription', L(lang, 'Prescription', 'पर्ची')], ['audio', L(lang, 'Audio', 'ऑडियो')]];
+    const speaker = `<button class="icon-btn small${s.reading ? ' on' : ''}" id="read" type="button" aria-pressed="${s.reading}" aria-label="${s.reading ? L(lang, 'Stop reading', 'पढ़ना रोकें') : L(lang, 'Read this aloud', 'पढ़कर सुनाओ')}">${s.reading ? STOP_SVG : SPEAKER_SVG}</button>`;
     render(`
       <a href="#/visits" class="link" style="align-self:flex-start">← ${L(lang, 'Visits', 'मुलाक़ातें')}</a>
       <div><p class="eyebrow">${esc(formatDate(v.date, lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
-      ${headRow(`<h1 style="font-size:23px">${esc((v.plan && v.plan.complaint) || L(lang, 'Doctor visit', 'डॉक्टर से मुलाक़ात'))}</h1>`)}</div>
+      ${headRow(`<h1 style="font-size:23px">${esc((v.plan && v.plan.complaint) || L(lang, 'Doctor visit', 'डॉक्टर से मुलाक़ात'))}</h1>`, s.tab === 'audio' ? '' : speaker)}</div>
       <div class="tabs" role="tablist">${tabs.map(([k, label]) => `<button role="tab" data-tab="${k}" aria-selected="${s.tab === k}">${esc(label)}</button>`).join('')}</div>
-      <div class="grid2">
-        <button class="btn ghost" id="read">${SPEAKER_SVG} ${s.reading ? L(lang, 'Stop', 'रोकें') : L(lang, 'Read aloud', 'पढ़कर सुनाओ')}</button>
-        ${lang !== 'en' ? `<button class="btn ghost" id="tr">${s.busy ? '…' : s.translated ? 'English' : esc(LANGS[lang].native)}</button>` : '<span></span>'}
-      </div>
       ${body}
       ${!v.confirmed && v.plan ? `<a class="btn pink" href="#/confirm/${esc(v.id)}">${L(lang, 'Check this visit', 'इस मुलाक़ात को जाँचें')}</a>` : ''}`);
     const root = $('#screen');
     root.querySelectorAll('audio[data-rate]').forEach((a) => { a.preservesPitch = true; a.playbackRate = PLAYBACK_RATE; a.addEventListener('play', () => { a.playbackRate = PLAYBACK_RATE; }); });
     $$('[data-tab]', root).forEach((b) => b.addEventListener('click', () => { s.tab = b.dataset.tab; draw(); }));
     $$('[data-line]', root).forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.line); s.open[i] = !s.open[i]; draw(); }));
-    on(root, '#tr', 'click', async () => { s.busy = true; s.translated = !s.translated; await draw(); s.busy = false; draw(); });
+    on(root, '#addrx', 'click', () => prescriptionSheet(lang, async (file) => {
+      s.rxBusy = true; s.tab = 'prescription'; draw();
+      await readPrescription(store.visit(v.id), file, lang);
+      Object.assign(v, store.visit(v.id));
+      if (s.rxUrl) URL.revokeObjectURL(s.rxUrl);
+      s.rxUrl = await prescriptionUrl(v);
+      s.rxBusy = false; draw();
+    }));
     on(root, '#read', 'click', readAloud);
   }
 
@@ -114,6 +132,8 @@ export function visitDetail({ id, go }) {
     try {
       const text = s.tab === 'transcript'
         ? (v.transcript || []).map((l) => l.text).join(' ')
+        : s.tab === 'prescription'
+          ? (v.rxText || L(lang, 'No prescription yet.', 'अभी कोई पर्ची नहीं।'))
         : summaryRows().map(([k, val]) => `${k}: ${val}.`).join(' ');
       const spoken = lang === 'en' ? text : await translateText(text, lang);
       await voice.speak(spoken, lang);
@@ -121,7 +141,8 @@ export function visitDetail({ id, go }) {
     s.reading = false; draw();
   }
 
+  if (v.hasRx) prescriptionUrl(v).then((u) => { s.rxUrl = u; if (s.tab === 'prescription') draw(); });
   if (v.hasAudio) loadAudio(v.id).then((blob) => { if (blob) { s.audioUrl = URL.createObjectURL(blob); if (s.tab === 'audio') draw(); } });
   draw();
-  return () => { voice.stopSpeaking(); if (s.audioUrl) URL.revokeObjectURL(s.audioUrl); };
+  return () => { voice.stopSpeaking(); if (s.audioUrl) URL.revokeObjectURL(s.audioUrl); if (s.rxUrl) URL.revokeObjectURL(s.rxUrl); $('#overlay').innerHTML = ''; };
 }

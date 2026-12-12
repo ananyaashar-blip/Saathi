@@ -12,6 +12,7 @@ const NAMES = {
   bn: 'লক্ষ্মী', as: 'লক্ষ্মী', ta: 'லக்ஷ்மி', te: 'లక్ష్మి', kn: 'ಲಕ್ಷ್ಮಿ', ml: 'ലക്ഷ്മി', gu: 'લક્ષ્મી', pa: 'ਲਕਸ਼ਮੀ',
   od: 'ଲକ୍ଷ୍ମୀ', ur: 'لکشمی', ks: 'لکشمی', sd: 'لکشمی', sat: 'ᱞᱚᱠᱥᱢᱤ', mni: 'ꯂꯛꯁ꯭ꯃꯤ'
 };
+const ALT_NAMES = { brx: ['लक्ष्मि'], ta: ['லட்சுமி'], sd: ['लक्ष्मी'], mni: ['ꯂꯥꯛꯁꯃꯤ'] };
 export const SAMPLE_MEALS = { breakfast: '08:00', lunch: '13:00', dinner: '20:30', sleep: '22:00' };
 
 const cache = {};
@@ -66,9 +67,10 @@ export function sampleVisit(sample) {
 
 /** Add just the sample visit (and its recording), keeping the person's own profile: the doctor
  *  greets them by their own name, and the lines that named the sample person are voiced again. */
-export async function addSampleVisit(sample) {
+export async function addSampleVisit(sample, keepId = null) {
   for (const v of store.visits.filter((x) => x.sample)) store.removeVisit(v.id);
   const visit = sampleVisit(sample);
+  if (keepId) visit.id = keepId;   // same id, so the doses already marked stay marked
   // Like many doctors, this one switches to English for the instructions: lines 3, 5 and 7 are in English,
   // with the person's own language kept as the translation they can tap to see.
   if (sample.code !== 'en') {
@@ -81,10 +83,13 @@ export async function addSampleVisit(sample) {
     } catch { /* keep it all in their language */ }
   }
   const own = store.profile && store.profile.name;
+  // Some samples spell the name a little differently from NAMES.
+  const spellings = [sample.name, ...(ALT_NAMES[sample.code] || [])];
   if (own && own !== sample.name) {
     for (const line of visit.transcript) {
-      if (!line.text || !line.text.includes(sample.name)) continue;
-      line.text = line.text.split(sample.name).join(own);
+      const hit = line.text && spellings.find((n) => line.text.includes(n));
+      if (!hit) continue;
+      line.text = line.text.split(hit).join(own);
       try {
         const r = await api.speak(line.text, sample.code, 1, line.who === 'doctor' ? 'shubh' : 'kavitha');
         if (r.audios && r.audios.length) line.audio = `data:${r.mime || 'audio/mpeg'};base64,${r.audios[0]}`;
@@ -118,6 +123,13 @@ export async function applySample(sample) {
     store.updateVisit(visit.id, { hasAudio: true });
   } catch { /* the transcript still plays line by line */ }
   return visit;
+}
+
+/** The person changed their language: rebuild the example visit in the new one. */
+export async function refreshSampleLanguage(lang) {
+  const old = store.visits.find((v) => v.sample);
+  if (!old || old.language === lang) return;
+  try { await addSampleVisit(await loadSample(lang), old.id); } catch { /* keep the old one */ }
 }
 
 export function clearSample() {

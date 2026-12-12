@@ -85,8 +85,10 @@ export async function tl(key, lang = 'en', vars = {}) {
   const entry = S[key];
   if (!entry) return key;
   if (entry[lang]) return fill(entry[lang], vars);
-  const text = await translateText(entry.en, lang);
-  return fill(text, vars);
+  // Fill in the names and numbers first, then translate the whole line: a translator can drop
+  // a {placeholder}, but it keeps a name.
+  if (Object.keys(vars).length) return translateText(fill(entry.en, vars), lang);
+  return translateText(entry.en, lang);
 }
 
 export async function translateText(english, lang) {

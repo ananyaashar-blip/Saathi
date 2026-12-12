@@ -1,6 +1,7 @@
 // Profile: everything Saathi remembers, editable by touch or just by saying it.
 import { render, esc, $, on, toast, explain, miniMic, setListening, scriptRow, SCRIPT_TOGGLE } from '../ui.js';
 import { store } from '../store.js';
+import { refreshSampleLanguage } from '../sample.js';
 import { voice, DEFAULT_PACE } from '../voice.js';
 import { api } from '../api.js';
 import { LANGS, formatTime, langPill } from '../i18n.js';
@@ -70,6 +71,7 @@ export function profile({ go, services }) {
     store.setProfile({ name: val('name').trim(), lang: val('lang'), meals, conditions: val('conditions'), caregiver: val('caregiver'), caregiverPhone: val('caregiverPhone').trim(), pace: Number(val('pace')) });
     voice.pace = Number(val('pace'));
     setLanguage(store.profile.lang);
+    refreshSampleLanguage(store.profile.lang).then(draw);
     toast(L(store.profile.lang, 'Saved.', 'सेव हो गया।'));
     draw();
   }
@@ -96,6 +98,8 @@ export function profile({ go, services }) {
         }
       } else if (langHit) {
         store.setProfile({ lang: langHit[0] });
+        setLanguage(langHit[0]);
+        await refreshSampleLanguage(langHit[0]);
         toast(`${langHit[1].native} · ${langHit[1].name}`);
       } else if (/family|beta|beti|बेटा|बेटी|son|daughter|tell|बताना/i.test(text)) {
         const { value } = await api.parse('caregiver', text, lang).catch(() => ({ value: null }));

@@ -2,6 +2,7 @@
 // Fix any one by voice; anything unclear gets no reminder until the person confirms it.
 import { render, esc, $, $$, on, toast, explain, miniMic, typeBtn, setListening, SPEAKER_SVG, CHECK_SVG, pillIcon, scriptRow, SCRIPT_TOGGLE, SEND_SVG } from '../ui.js';
 import { store } from '../store.js';
+import { UPLOAD_SVG, prescriptionSheet, readPrescription } from '../rx.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
 import { tl, t, formatTime, formatDate, translateText, intentOf, slotLabel, langPill } from '../i18n.js';
@@ -9,26 +10,6 @@ import { doseTime, nextDose, todayIso } from '../schedule.js';
 import { showReminder } from './reminder.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
-const UPLOAD_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h7"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 17l-5-5-9 9"/><path d="M18 9V2M15 5l3-3 3 3"/></svg>';
-const CAMERA_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>';
-const GALLERY_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-9 9"/></svg>';
-
-// Phone photos are large: scale to at most 1600 px on the long side as a JPEG before sending.
-async function shrink(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-    const g = c.getContext('2d');
-    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(img, 0, 0, c.width, c.height);
-    return { data: c.toDataURL('image/jpeg', 0.85).split(',')[1], mime: 'image/jpeg' };
-  } finally { URL.revokeObjectURL(url); }
-}
-const MEAL = { breakfast: ['breakfast', 'नाश्ते'], lunch: ['lunch', 'दोपहर के खाने'], dinner: ['dinner', 'रात के खाने'], bedtime: ['bedtime', 'सोने से पहले'] };
-
 export function confirm({ go, id }) {
   const p = store.profile;
   const lang = p.lang || 'hi';
@@ -88,8 +69,7 @@ export function confirm({ go, id }) {
       <div class="row">${miniMic('cmic')}${typeBtn('ckbd', L(lang, 'Type instead', 'लिखकर बताइए')).replace('class="icon-btn"', `class="icon-btn${s.typing ? ' on' : ''}"`)}
         <button class="upload-btn" id="upload" type="button" aria-label="${L(lang, 'Add a photo of the prescription', 'पर्ची की फ़ोटो जोड़ें')}" ${s.reading_rx ? 'disabled' : ''}>${s.reading_rx ? '<span class="spinner sm"></span>' : UPLOAD_SVG}</button>
         <button class="btn primary big grow" id="all">${L(lang, 'Set My Reminders', 'मेरे रिमाइंडर लगाओ')}</button></div>
-      <input type="file" accept="image/*" capture="environment" id="rxcam" hidden>
-      <input type="file" accept="image/*" id="rxpick" hidden>`);
+`);
 
     setListening('cmic', s.micOn);
     const root = $('#screen');
@@ -100,7 +80,6 @@ export function confirm({ go, id }) {
     on(root, '#ckbd', 'click', () => { s.typing = !s.typing; draw(); const el = $('#ctext'); if (el) el.focus(); });
     const cform = $('#cform');
     if (cform) cform.addEventListener('submit', (e) => { e.preventDefault(); const v = $('#ctext').value.trim(); if (v) { s.typing = false; handleSaid(v); } });
-    ['#rxcam', '#rxpick'].forEach((sel) => { const el = $(sel); if (el) el.addEventListener('change', () => { if (el.files && el.files[0]) readPrescription(el.files[0]); }); });
     $$('[data-fix]', root).forEach((b) => b.addEventListener('click', () => fixByVoice(Number(b.dataset.fix))));
     $$('[data-type]', root).forEach((b) => b.addEventListener('click', () => { s.editing = Number(b.dataset.type); draw(); }));
     $$('[data-later]', root).forEach((b) => b.addEventListener('click', () => askLater(Number(b.dataset.later))));
@@ -272,36 +251,12 @@ export function confirm({ go, id }) {
   }
 
   // ---- Photo of the prescription: read it and fill in what the visit left unclear ----------
-  function uploadSheet() {
-    const box = $('#overlay');
-    const close = () => { box.innerHTML = ''; };
-    box.innerHTML = `<div class="sheet-bg" id="rxbg"><div class="sheet light" role="dialog" aria-label="${L(lang, 'Add the prescription', 'पर्ची जोड़ें')}">
-      <h2>${L(lang, 'Add the prescription', 'पर्ची जोड़ें')}</h2>
-      <p class="small">${L(lang, 'I’ll read the medicines and doses from the photo, then check them with you.', 'मैं फ़ोटो से दवाइयाँ और खुराक पढ़ूँगी, फिर आपके साथ देख लूँगी।')}</p>
-      <button class="btn primary big" id="rxcamera" type="button">${CAMERA_SVG} ${L(lang, 'Take a photo', 'फ़ोटो लें')}</button>
-      <button class="btn ghost big" id="rxgallery" type="button">${GALLERY_SVG} ${L(lang, 'Upload from gallery', 'गैलरी से चुनें')}</button>
-      <button class="link" id="rxcancel" type="button">${L(lang, 'Cancel', 'रद्द करें')}</button></div></div>`;
-    $('#rxbg', box).addEventListener('click', (e) => { if (e.target.id === 'rxbg') close(); });
-    $('#rxcancel', box).addEventListener('click', close);
-    $('#rxcamera', box).addEventListener('click', () => { close(); $('#rxcam').click(); });
-    $('#rxgallery', box).addEventListener('click', () => { close(); $('#rxpick').click(); });
-  }
+  function uploadSheet() { prescriptionSheet(lang, onRxFile); }
 
-  async function readPrescription(file) {
-    if (!voice.services.language) { toast(explain({ code: 'key_unavailable' })); return; }
+  async function onRxFile(file) {
     s.reading_rx = true; draw();
-    try {
-      const { data, mime } = await shrink(file);
-      const r = await api.prescription(data, mime, plan());
-      if (!r.text) toast(L(lang, 'I couldn’t read any writing in that photo. Try again in good light.', 'फ़ोटो में कुछ पढ़ नहीं पाई। अच्छी रोशनी में फिर से लीजिए।'));
-      else if (r.plan) {
-        const before = JSON.stringify(plan().medicines || []);
-        store.updateVisit(visit.id, { plan: r.plan, rxText: r.text });
-        visit = store.visit(visit.id);
-        const changed = JSON.stringify(plan().medicines || []) !== before;
-        toast(changed ? L(lang, 'Filled in from the prescription. Please check.', 'पर्ची से भर दिया। एक बार देख लीजिए।') : L(lang, 'The prescription matches what I heard.', 'पर्ची वही कहती है जो मैंने सुना।'));
-      }
-    } catch (err) { toast(explain(err)); }
+    await readPrescription(visit, file, lang);
+    visit = store.visit(visit.id);
     s.reading_rx = false; draw();
   }
 
