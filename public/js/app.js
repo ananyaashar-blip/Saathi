@@ -1,9 +1,9 @@
 // Saathi app shell: routes between screens, checks which services have keys,
 // and runs the reminder clock that rings when a dose is due.
-import { $, $$ } from './ui.js';
+import { $, $$, toast } from './ui.js';
 import { api, onApiError } from './api.js';
 import { store } from './store.js';
-import { voice } from './voice.js';
+import { voice, DEFAULT_PACE } from './voice.js';
 import { dueDose } from './schedule.js';
 import { onboarding } from './screens/onboarding.js';
 import { home } from './screens/home.js';
@@ -48,7 +48,8 @@ function route() {
 
   // Keep Wispr's vocabulary in step with the medicines this person actually takes.
   voice.dictionary = store.visits.flatMap((v) => ((v.plan && v.plan.medicines) || []).map((m) => m.name));
-  if (store.profile) { voice.userName = store.profile.name || ''; voice.pace = store.profile.pace || 0.9; }
+  // 0.9 was the old default speed; anyone still on it gets the new, brisker default.
+  if (store.profile) { voice.userName = store.profile.name || ''; voice.pace = store.profile.pace && store.profile.pace !== 0.9 ? store.profile.pace : DEFAULT_PACE; }
 
   const ctx = { go, services, id };
   let screen;
@@ -120,6 +121,7 @@ async function boot() {
 
   window.addEventListener('saathi-stt-switched', () => { services.transcription = false; showBanner(); });
   window.addEventListener('saathi-key-unavailable', () => { services.transcription = false; services.language = false; voice.setServices(services); setEnabled(false); showBanner(); });
+  window.addEventListener('saathi-audio-blocked', () => toast('Tap the screen to hear Saathi.'));
   window.addEventListener('hashchange', route);
   $('#navask').addEventListener('click', askSheet);
   startKaraoke();

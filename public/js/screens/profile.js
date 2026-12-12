@@ -1,7 +1,7 @@
 // Profile: everything Saathi remembers, editable by touch or just by saying it.
 import { render, esc, $, on, toast, explain, miniMic, setListening, scriptRow } from '../ui.js';
 import { store } from '../store.js';
-import { voice } from '../voice.js';
+import { voice, DEFAULT_PACE } from '../voice.js';
 import { api } from '../api.js';
 import { LANGS, formatTime, langPill } from '../i18n.js';
 import { DEFAULT_MEALS } from '../schedule.js';
@@ -39,7 +39,8 @@ export function profile({ go, services }) {
         ${['breakfast', 'lunch', 'dinner', 'sleep'].map((k) => field(k, { breakfast: L(lang, 'Breakfast', 'नाश्ता'), lunch: L(lang, 'Lunch', 'दोपहर का खाना'), dinner: L(lang, 'Dinner', 'रात का खाना'), sleep: L(lang, 'Bedtime', 'सोने का समय') }[k], `<input type="time" id="${k}" value="${esc(meals[k])}">`)).join('')}
         ${field('conditions', L(lang, 'Sees the doctor for', 'डॉक्टर के पास किस लिए'), `<input id="conditions" value="${esc(p.conditions || '')}">`)}
         ${field('caregiver', L(lang, 'Who takes care of you', 'देखभाल कौन करता है'), `<input id="caregiver" value="${esc(p.caregiver || '')}">`)}
-        ${field('pace', L(lang, 'Speaking speed', 'बोलने की रफ़्तार'), `<select id="pace">${[[0.75, L(lang, 'Slow', 'धीरे')], [0.9, L(lang, 'Gentle', 'आराम से')], [1.1, L(lang, 'Normal', 'सामान्य')]].map(([v, n]) => `<option value="${v}" ${Number(p.pace || 0.9) === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
+        ${field('caregiverPhone', L(lang, 'Their phone number', 'उनका फ़ोन नंबर'), `<input id="caregiverPhone" type="tel" inputmode="tel" value="${esc(p.caregiverPhone || '')}">`)}
+        ${field('pace', L(lang, 'Speaking speed', 'बोलने की रफ़्तार'), `<select id="pace">${[[0.95, L(lang, 'Slower', 'धीरे')], [DEFAULT_PACE, L(lang, 'Normal', 'सामान्य')], [1.3, L(lang, 'Quicker', 'तेज़')]].map(([v, n]) => `<option value="${v}" ${voice.pace === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
       </form>
       <div class="card stack">
         <p class="eyebrow">${L(lang, 'Services', 'सेवाएँ')}</p>
@@ -47,12 +48,14 @@ export function profile({ go, services }) {
         <p class="small">Sarvam AI (${L(lang, 'voice, translation, summaries', 'आवाज़, अनुवाद, सारांश')}): <b>${services.language ? L(lang, 'ready', 'तैयार') : L(lang, 'key not set', 'key नहीं है')}</b></p>
         ${'Notification' in window && Notification.permission !== 'granted' ? `<button class="btn ghost small" id="notify" type="button">${L(lang, 'Allow reminder notifications', 'रिमाइंडर नोटिफ़िकेशन चालू करें')}</button>` : ''}
       </div>
+      ${store.visits.some((v) => v.sample) ? `<button class="link" id="noexample" type="button" style="align-self:flex-start">${L(lang, 'Remove the example visit', 'उदाहरण वाली मुलाक़ात हटाएँ')}</button>` : ''}
       <div class="row between"><a class="link" href="#/setup">${L(lang, 'Redo setup', 'सेटअप फिर से')}</a><button class="link" id="reset" type="button" style="color:var(--plum)">${L(lang, 'Reset app', 'ऐप रीसेट करें')}</button></div>`);
     setListening('pmic', listening);
 
     const root = $('#screen');
     $('#pform').addEventListener('change', save);
     on(root, '#pmic', 'click', byVoice);
+    on(root, '#noexample', 'click', () => { for (const v of store.visits.filter((x) => x.sample)) store.removeVisit(v.id); toast(L(lang, 'Removed.', 'हटा दिया।')); draw(); });
     on(root, '#notify', 'click', () => Notification.requestPermission().then(draw));
     on(root, '#reset', 'click', () => {
       if (window.confirm(L(lang, 'Delete everything Saathi has saved on this phone?', 'इस फ़ोन पर साथी का सब कुछ मिटा दें?'))) { store.reset(); go('#/welcome'); }
@@ -63,7 +66,7 @@ export function profile({ go, services }) {
     const val = (id) => $('#' + id).value;
     const meals = {};
     for (const k of ['breakfast', 'lunch', 'dinner', 'sleep']) meals[k] = val(k) || DEFAULT_MEALS[k];
-    store.setProfile({ name: val('name').trim(), lang: val('lang'), meals, conditions: val('conditions'), caregiver: val('caregiver'), pace: Number(val('pace')) });
+    store.setProfile({ name: val('name').trim(), lang: val('lang'), meals, conditions: val('conditions'), caregiver: val('caregiver'), caregiverPhone: val('caregiverPhone').trim(), pace: Number(val('pace')) });
     voice.pace = Number(val('pace'));
     setLanguage(store.profile.lang);
     toast(L(store.profile.lang, 'Saved.', 'सेव हो गया।'));

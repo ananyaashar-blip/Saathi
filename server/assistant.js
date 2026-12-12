@@ -144,12 +144,13 @@ export async function parseAnswer({ kind, text, language }) {
   const instructions = {
     name: 'The person was asked their name. Return {"value": "<their first name in Latin letters, title case>", "display": "<the name as they would write it in their language>"}.',
     conditions: 'The person was asked what they regularly see a doctor for. Return {"value": "<short English list, e.g. Diabetes, high BP>", "display": "<same in the person\'s language>"}.',
-    breakfast: 'The person was asked when they usually have breakfast. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
-    lunch: 'The person was asked when they usually have lunch. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
-    dinner: 'The person was asked when they usually have dinner. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
+    breakfast: 'The person was asked when they usually have breakfast. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}. If they say they do not eat breakfast (e.g. "no, I don\'t eat breakfast", "nahi khati"), return {"value": null, "skipped": true} and never make up a time.',
+    lunch: 'The person was asked when they usually have lunch. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}. If they say they do not eat lunch (e.g. "no, I don\'t eat lunch", "nahi khati"), return {"value": null, "skipped": true} and never make up a time.',
+    dinner: 'The person was asked when they usually have dinner. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}. If they say they do not eat dinner (e.g. "no, I don\'t eat dinner", "nahi khati"), return {"value": null, "skipped": true} and never make up a time.',
     sleep: 'The person was asked when they usually go to sleep. Return {"value": "HH:MM in 24-hour time", "display": "<the time said naturally in the person\'s language>"}.',
-    meals: 'The person was asked when they usually eat their meals. Return {"value": {"breakfast": "HH:MM" or null, "lunch": "HH:MM" or null, "dinner": "HH:MM" or null}, "display": "<the times said naturally in the person\'s language>"}. Use 24-hour time. Use null for any meal they did not mention; never guess a meal they did not say. If they say they do not eat a meal (e.g. "I don\'t eat lunch"), add "skipped": ["lunch"] inside value.',
+    meals: 'The person was asked when they usually eat their meals. Return {"value": {"breakfast": "HH:MM" or null, "lunch": "HH:MM" or null, "dinner": "HH:MM" or null}, "display": "<the times said naturally in the person\'s language>"}. Use 24-hour time. Use null for any meal they did not mention; never guess a meal they did not say. If they say they do not eat a meal (e.g. "I don\'t eat lunch", "dopahar ko nahi khati"), add "skipped": ["lunch"] inside value and set that meal to null: never put a time on a meal they say they skip.',
     carer: 'The person was asked who usually takes care of them. Return {"value": "<name and relation in English, e.g. Ravi (son)>, or \'Myself\' if they look after themselves", "display": "<same in the person\'s language>"}.',
+    phone: 'The person was asked for a phone number. Return {"value": "<the digits only, e.g. 9876543210; keep a leading + and country code only if they said one>"}. Convert number words in any language to digits. If they gave no number or said no, value is null.',
     caregiver: 'The person was asked who in the family to tell if they miss a medicine. Return {"value": "<name and relation in English, e.g. Ravi (son)>", "display": "<same in the person\'s language>"}. If they said no one, value is null.',
     yesno: 'Did the person agree (yes / that is right) or disagree? Count every way of saying yes as yes, however short or polite: in Hindi haan, haan ji, ji haan, ji, theek hai, sahi hai, bilkul; and the everyday equivalents in every Indian language (ho, hoy, howdu, avunu, aamaa, athe, hya, hoi, hajur, ok). Return {"value": "yes" | "no" | "unclear"}.'
   }[kind] || 'Return {"value": "<the answer, short>"}.';
@@ -160,7 +161,7 @@ export async function parseAnswer({ kind, text, language }) {
       user: String(text),
       maxTokens: 1024
     });
-    return { value: r.value ?? null, display: r.display || null };
+    return { value: r.value ?? null, display: r.display || null, skipped: Boolean(r.skipped) };
   } catch {
     return fallback();
   }

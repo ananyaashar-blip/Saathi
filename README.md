@@ -58,9 +58,12 @@ All 22 scheduled languages plus English: Assamese, Bengali, Bodo, Dogri, Gujarat
    - Or tap **Choose your language · 22 Indian languages** and pick one: setup carries on in that language straight away.
    - If Saathi can't tell the language, it asks again, and **Choose language** opens the list.
 2. **Setup: general questions, follow-ups only when needed.**
-   - The questions: do you have conditions you see the doctor for; when do you usually eat your meals; what time do you go to bed; who usually takes care of you; and trying "Hey Saathi".
-   - It asks about a single meal only if the meals answer left it out. If you say you skip a meal, Saathi gently encourages three meals a day.
-   - Any way of saying yes confirms an answer: "haan", "haan ji", "ji haan", "ji", "theek hai", "yes", and the everyday equivalents in every language. Saathi shows what it heard ("Haan ji · counted as yes") and moves on.
+   - The questions: do you have conditions you see the doctor for; when do you usually eat your meals; who usually takes care of you (and, if someone does, their phone number, said aloud, typed or picked from contacts); and trying "Hey Saathi".
+   - It asks about a single meal only if the meals answer left it out. If you say you skip a meal ("no, I don't eat lunch"), Saathi never makes up a time: it gently encourages three meals a day and suggests a time that fits between your other meals.
+   - Saathi fetches its next lines while you're still answering, so replies start sooner. It speaks at a brisker pace from the voice itself (not by speeding up playback); Profile has Slower / Normal / Quicker.
+   - Questions appear only in your language, with balanced lines.
+   - Any way of saying yes confirms an answer: "haan", "haan ji", "ji haan", "ji", "theek hai", "yes", and the everyday equivalents in every language.
+   - After setup, an example doctor visit (with medicines and reminders) is added so Home and Visits have something to show. Profile → **Remove the example visit** clears it.
    - While Saathi talks, the words on screen light up in step with the voice: a soft teal-to-pink glow moves through the text as it's spoken.
    - **Skip for now** saves what you've said and goes to Home, where a card invites you to finish later.
 3. **Record a visit.** Audio is captured as 16 kHz WAV and sent in chunks cut at natural pauses (Sarvam's limit is 30 seconds per request), so the transcript appears live.

@@ -260,3 +260,7 @@ html[data-script="latin"] #app { font-size-adjust: 0.46; }
 .sheet.light .small { color: var(--muted); }
 .sheet.light .link { color: var(--navy); align-self: center; }
 .sheet.light .btn.ghost { border: 2px solid var(--navy); }
+/* Setup: balanced lines, no single word left alone on the last line. */
+.setup h1, .setup .sub { max-width: 330px; margin-left: auto; margin-right: auto; text-wrap: balance; }
+.setup h1 { font-size: 25px; line-height: 1.32; }
+.lang-link { align-self: center !important; display: block; margin: 0 auto; min-height: 44px; padding: 0 6px; border: none; background: transparent; color: var(--muted); font-size: 14px; line-height: 1.45; text-decoration: underline; text-underline-offset: 3px; }

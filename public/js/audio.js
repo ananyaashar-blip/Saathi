@@ -68,7 +68,7 @@ export class Mic {
    * @param {AbortSignal} [o.signal] cancel listening
    * @param {(state:string)=>void} [o.onState] 'waiting' | 'speaking' | 'done'
    */
-  listenOnce({ startTimeoutMs = 9000, silenceMs = 1300, maxMs = 20000, signal, onState } = {}) {
+  listenOnce({ startTimeoutMs = 9000, silenceMs = 1000, maxMs = 20000, signal, onState } = {}) {
     return new Promise((resolve) => {
       const chunks = [];
       const preroll = [];

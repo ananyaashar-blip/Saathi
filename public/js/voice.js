@@ -6,33 +6,60 @@ import { Mic, wavBase64, durationSeconds } from './audio.js';
 import { api } from './api.js';
 import { LANGS } from './i18n.js';
 
-// Everything Saathi plays (live voice, sample voices, recordings) runs this much faster.
-export const PLAYBACK_RATE = 1.3;
+// Recordings play at their natural speed: Saathi talks faster by asking Bulbul for a quicker
+// pace, so it sounds like a person speaking briskly, not a sped-up tape.
+export const PLAYBACK_RATE = 1;
+export const DEFAULT_PACE = 1.15;
 
-// Length of one audio clip in seconds (0 if the browser can't tell).
-function probe(src) {
-  return new Promise((resolve) => {
-    const a = new Audio();
-    let over = false;
-    const done = (v) => { if (over) return; over = true; resolve(Number.isFinite(v) && v > 0 ? v : 0); };
-    a.preload = 'metadata';
-    a.onloadedmetadata = () => done(a.duration);
-    a.onerror = () => done(0);
-    a.src = src;
-    setTimeout(() => done(0), 1500);
-  });
-}
+// A tiny silent WAV, played on the first tap so phones (iOS Safari especially) let Saathi speak later.
+const SILENCE = (() => {
+  const n = 800, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, str) => [...str].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  let bin = ''; new Uint8Array(buf).forEach((x) => { bin += String.fromCharCode(x); });
+  return `data:audio/wav;base64,${btoa(bin)}`;
+})();
 
 export class Voice {
   constructor() {
     this.mic = new Mic();
     this.services = { transcription: false, language: false };
-    this.pace = 0.9;
+    this.pace = DEFAULT_PACE;
     this.audio = new Audio();
     this.audio.preservesPitch = true;
     this.speaking = false;
     this.userName = '';
     this.dictionary = [];
+    this.cache = new Map();      // text -> the voice's audio, fetched ahead so replies start sooner
+    this._end = null;            // finishes the clip that is playing (used when stopped)
+    const unlock = () => {
+      if (this.unlocked) return;
+      this.unlocked = true;
+      if (this.speaking) return;
+      this.audio.src = SILENCE;
+      this.audio.play().then(() => this.audio.pause()).catch(() => { this.unlocked = false; });
+    };
+    document.addEventListener('pointerdown', unlock, { capture: true });
+    document.addEventListener('keydown', unlock, { capture: true });
+  }
+
+  /** Fetch Saathi's voice for a line now, so it plays the moment it's needed. */
+  prefetch(text, lang = 'hi') {
+    if (text && this.services.language) this._fetch(text, lang).catch(() => {});
+  }
+
+  _fetch(text, lang) {
+    const key = `${lang}|${this.pace}|${text}`;
+    if (!this.cache.has(key)) {
+      const p = api.speak(text, lang, this.pace)
+        .then((r) => (r.audios || []).map((b64) => `data:${r.mime || 'audio/mpeg'};base64,${b64}`));
+      p.catch(() => this.cache.delete(key));
+      this.cache.set(key, p);
+      if (this.cache.size > 40) this.cache.delete(this.cache.keys().next().value);
+    }
+    return this.cache.get(key);
   }
 
   setServices(s) { this.services = { ...this.services, ...s }; }
@@ -48,6 +75,7 @@ export class Voice {
 
   stopSpeaking() {
     this.audio.pause();
+    if (this._end) { const end = this._end; this._end = null; end(); }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     this.speaking = false;
     this.mic.muted = false;
@@ -62,17 +90,14 @@ export class Voice {
     try {
       if (this.services.language) {
         try {
-          const r = await api.speak(text, lang, this.pace);
-          const srcs = (r.audios || []).map((b64) => `data:${r.mime || 'audio/mpeg'};base64,${b64}`);
+          const srcs = await this._fetch(text, lang);
           if (!this.speaking) return;
-          // Know how long the whole line lasts, so the words on screen can light up in step.
-          const durs = await Promise.all(srcs.map(probe));
-          this._say = { text, durs, done: 0, total: durs.reduce((a, b) => a + b, 0) };
+          this._say = { text, n: srcs.length, i: 0 };
           window.dispatchEvent(new Event('saathi-say'));
           for (let i = 0; i < srcs.length; i++) {
             if (!this.speaking) break;
+            this._say.i = i;
             await this._play(srcs[i]);
-            this._say.done += durs[i];
           }
           return;
         } catch { /* fall through to the browser voice */ }
@@ -93,9 +118,9 @@ export class Voice {
     const s = this._say;
     if (!s) return null;
     if (s.browser) return Math.min(1, (performance.now() - s.start) / s.ms);
-    if (!s.total) return 0;
-    const cur = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0;
-    return Math.min(1, (s.done + cur) / s.total);
+    const d = this.audio.duration;
+    const part = Number.isFinite(d) && d > 0 ? Math.min(1, this.audio.currentTime / d) : 0;
+    return Math.min(1, (s.i + part) / Math.max(1, s.n));
   }
 
   /** Play a recorded clip (the sample data's voices). Resolves when it ends. */
@@ -113,11 +138,22 @@ export class Voice {
 
   _play(src) {
     return new Promise((resolve) => {
+      let over = false;
+      const done = () => { if (over) return; over = true; this._end = null; document.removeEventListener('pointerdown', retry, true); resolve(); };
+      // The browser blocked sound (no tap yet): play it on the next tap instead of staying silent.
+      const retry = () => { this.audio.play().catch(done); };
+      this._end = done;
       this.audio.src = src;
-      this.audio.playbackRate = PLAYBACK_RATE;   // a little quicker than recorded; pitch is kept
-      this.audio.onended = resolve;
-      this.audio.onerror = resolve;
-      this.audio.play().catch(resolve);
+      this.audio.playbackRate = PLAYBACK_RATE;
+      this.audio.onended = done;
+      this.audio.onerror = done;
+      this.audio.play().catch((err) => {
+        if (err && err.name === 'NotAllowedError') {
+          window.dispatchEvent(new Event('saathi-audio-blocked'));
+          document.addEventListener('pointerdown', retry, { capture: true, once: true });
+          setTimeout(done, 15000);
+        } else done();
+      });
     });
   }
 
@@ -126,7 +162,7 @@ export class Voice {
       if (!window.speechSynthesis) return resolve();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = (LANGS[lang] || LANGS.hi).bcp;
-      u.rate = Math.max(0.6, this.pace) * PLAYBACK_RATE;
+      u.rate = Math.max(0.6, this.pace);
       const voice = window.speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
       if (voice) u.voice = voice;
       u.onend = resolve;
