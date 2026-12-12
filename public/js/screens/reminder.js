@@ -135,7 +135,8 @@ export function showReminder(dose, { onDone } = {}) {
   (async () => {
     const vars = { name: p.name || '', med: dose.med.name, amount: dose.med.amount || '', food: t('food_' + (dose.med.food || 'after'), lang) };
     const visit = store.visit(dose.visitId);
-    if (visit && visit.sample && /glimepiride/i.test(dose.med.name)) { try { sample = await loadSample(visit.language); } catch { sample = null; } }
+    // Recorded sample lines name a made-up person and fixed times, so only a full sample profile uses them.
+    if (visit && visit.sample && p.sampleProfile && /glimepiride/i.test(dose.med.name)) { try { sample = await loadSample(visit.language); } catch { sample = null; } }
     const due = !dose.snoozes && sampleLine('remind.due');
     line = due ? due.text : await tl(dose.snoozes ? 'remindAgain' : 'remind', lang, vars);
     paint();

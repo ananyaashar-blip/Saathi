@@ -50,6 +50,12 @@ export class Voice {
     if (text && this.services.language) this._fetch(text, lang).catch(() => {});
   }
 
+  /** Voice audio that arrived with an answer: keep it, so speaking that text starts at once. */
+  provide(text, lang, audios, mime) {
+    if (!audios || !audios.length) return;
+    this.cache.set(`${lang}|${this.pace}|${text}`, Promise.resolve(audios.map((b64) => `data:${mime || 'audio/mpeg'};base64,${b64}`)));
+  }
+
   _fetch(text, lang) {
     const key = `${lang}|${this.pace}|${text}`;
     if (!this.cache.has(key)) {

@@ -82,7 +82,9 @@ app.post('/api/translate', route(async (b) => {
 // Text to speech. Body: { text, language, pace? } -> { audios: [base64 mp3], mime }
 app.post('/api/speak', route(async (b) => {
   if (!b.text) return { audios: [], mime: 'audio/mpeg' };
-  return sarvam.speak({ text: b.text, language: b.language || 'hi', pace: b.pace });
+  // Only Saathi's own voices may be asked for by name.
+  const speaker = ['ishita', 'shubh', 'kavitha'].includes(b.speaker) ? b.speaker : undefined;
+  return sarvam.speak({ text: b.text, language: b.language || 'hi', pace: b.pace, speaker });
 }));
 
 // Visit transcript -> structured plan. Body: { transcript }
@@ -142,13 +144,17 @@ app.post('/api/prescription', route(async (b) => {
   return { text, plan: await applyPrescription({ text, plan: b.plan || {} }) };
 }));
 
-// Question about saved visits. Body: { question, visits, profile, language }
+// Question about saved visits. Body: { question, visits, profile, schedule, language, pace }
+// The answer comes back with Saathi's voice already made, so it can play the moment it arrives.
 app.post('/api/ask', route(async (b) => {
   if (!sarvam.isConfigured()) throw new KeyNotSetError('Sarvam AI', 'SARVAM_API_KEY');
+  const language = b.language || 'hi';
   const answer = await answerQuestion({
-    question: b.question || '', visits: b.visits || [], profile: b.profile || {}, language: b.language || 'hi', today: today()
+    question: b.question || '', visits: b.visits || [], profile: b.profile || {}, schedule: b.schedule || [], language, today: today()
   });
-  return { answer };
+  let voice = null;
+  try { voice = await sarvam.speak({ text: answer, language, pace: b.pace }); } catch { /* the app will ask for it separately */ }
+  return { answer, audios: voice ? voice.audios : null, mime: voice ? voice.mime : null };
 }));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found', message: 'No such API route.' }));

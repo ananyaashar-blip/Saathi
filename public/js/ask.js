@@ -4,6 +4,8 @@ import { esc, $, explain, bigMic, setListening, typeBtn, MIC_SVG, KEYBOARD_SVG }
 import { store } from './store.js';
 import { voice } from './voice.js';
 import { api } from './api.js';
+import { dosesFor } from './schedule.js';
+import { formatTime } from './i18n.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 const CLOSE_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -105,12 +107,17 @@ export function askSheet() {
     let answer;
     try {
       const visits = store.visits.filter((v) => v.confirmed).map((v) => ({ date: v.date, plan: v.plan }));
-      ({ answer } = await api.ask(question, visits, { name: p.name, meals: p.meals }, lang));
+      // Today's doses at the person's own meal times, so "when do I take…" gets their real time.
+      const schedule = dosesFor().map((d) => ({ medicine: d.med.name, dose: d.med.dose, amount: d.med.amount, meal: d.meal, food: d.med.food, time: formatTime(d.time, 'en'), status: d.status }));
+      const r = await api.ask(question, visits, { name: p.name, meals: p.meals }, lang, { schedule, pace: voice.pace });
+      answer = r.answer;
+      voice.provide(answer, lang, r.audios, r.mime);
     } catch (err) { answer = explain(err); }
     if (!open) return;
     Object.assign(wait, { text: answer, wait: false });
-    s.busy = false; draw();
-    voice.speak(answer, lang);
+    s.busy = false;
+    voice.speak(answer, lang);   // starts right away: the voice came with the answer
+    draw();
   }
 
   listen();

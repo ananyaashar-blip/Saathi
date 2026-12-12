@@ -5,6 +5,7 @@ import { store, saveAudio } from './store.js';
 import { todayIso } from './schedule.js';
 import { LANGS } from './i18n.js';
 import { setLanguage } from './localize.js';
+import { api } from './api.js';
 
 const NAMES = {
   en: 'Lakshmi', hi: 'लक्ष्मी', mr: 'लक्ष्मी', ne: 'लक्ष्मी', mai: 'लक्ष्मी', doi: 'लक्ष्मी', brx: 'लक्ष्मी', sa: 'लक्ष्मी', kok: 'लक्ष्मी',
@@ -63,10 +64,22 @@ export function sampleVisit(sample) {
   };
 }
 
-/** Add just the sample visit (and its recording), keeping the person's own profile. */
+/** Add just the sample visit (and its recording), keeping the person's own profile: the doctor
+ *  greets them by their own name, and the lines that named the sample person are voiced again. */
 export async function addSampleVisit(sample) {
   for (const v of store.visits.filter((x) => x.sample)) store.removeVisit(v.id);
   const visit = sampleVisit(sample);
+  const own = store.profile && store.profile.name;
+  if (own && own !== sample.name) {
+    for (const line of visit.transcript) {
+      if (!line.text || !line.text.includes(sample.name)) continue;
+      line.text = line.text.split(sample.name).join(own);
+      try {
+        const r = await api.speak(line.text, sample.code, 1, line.who === 'doctor' ? 'shubh' : 'kavitha');
+        if (r.audios && r.audios.length) line.audio = `data:${r.mime || 'audio/mpeg'};base64,${r.audios[0]}`;
+      } catch { /* keep the recorded line */ }
+    }
+  }
   store.addVisit(visit);
   try {
     const parts = await Promise.all(visit.transcript.map((l) => fetch(l.audio).then((r) => r.arrayBuffer())));

@@ -198,11 +198,12 @@ Reply with JSON only: the whole plan in the same shape as the input.`;
 
 // ---- Questions about past visits --------------------------------------------
 
-export async function answerQuestion({ question, visits, profile, language, today }) {
+export async function answerQuestion({ question, visits, profile, schedule, language, today }) {
   const system = `You are Saathi, a kind companion for a patient in rural India.
 Answer the patient's question in one or two short, warm sentences in ${languageName(language)}.
-Use ONLY the saved visit records below. If the answer is not in them, say gently that you only know what the doctor said and suggest asking the doctor.
+Just answer what was asked. If they ask when or what to take, say which medicine, how much and at what time, using the patient's own schedule below (it already uses their meal times), and stop there: do not mention reminders, do not offer to remind them, and do not add anything they didn't ask about.
+Use ONLY the saved visit records and schedule below. If the answer is not in them, say gently that you only know what the doctor said and suggest asking the doctor.
 Never give new medical advice, doses or diagnoses.`;
-  const user = `Today is ${today}.\nPatient: ${JSON.stringify(profile || {})}\nSaved visits: ${JSON.stringify(visits || []).slice(0, 12000)}\n\nQuestion: ${question}`;
+  const user = `Today is ${today}.\nPatient: ${JSON.stringify(profile || {})}\nToday's medicine schedule: ${JSON.stringify(schedule || [])}\nSaved visits: ${JSON.stringify(visits || []).slice(0, 12000)}\n\nQuestion: ${question}`;
   return sarvam.chat({ system, user, maxTokens: 2048, temperature: 0.3 });
 }

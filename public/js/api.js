@@ -40,12 +40,12 @@ export const api = {
   health: () => fetch('/api/health').then((r) => r.json()),
   transcribe: (audio, languages, extra = {}) => post('/api/transcribe', { audio, languages, ...extra }),
   translate: (text, target, source = 'auto') => post('/api/translate', { text, target, source }),
-  speak: (text, language, pace) => post('/api/speak', { text, language, pace }),
+  speak: (text, language, pace, speaker) => post('/api/speak', { text, language, pace, speaker }),
   summarize: (transcript) => post('/api/summarize', { transcript }),
   parse: (kind, text, language) => post('/api/parse', { kind, text, language }),
   fix: (item, kind, correction) => post('/api/fix', { item, kind, correction }),
   prescription: (image, mime, plan) => post('/api/prescription', { image, mime, plan }),
-  ask: (question, visits, profile, language) => post('/api/ask', { question, visits, profile, language }),
+  ask: (question, visits, profile, language, extra = {}) => post('/api/ask', { question, visits, profile, language, ...extra }),
   romanize: (texts) => post('/api/romanize', { texts }),
   localize: (texts, target) => post('/api/localize', { texts, target })
 };
