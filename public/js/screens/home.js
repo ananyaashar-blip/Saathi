@@ -1,20 +1,31 @@
 // Home: next dose, today's list, what's coming up and the latest visit. (Ask lives in the bottom bar.)
-import { render, esc, $, on, toast, SPEAKER_SVG, MIC_SVG, pillIcon, scriptRow } from '../ui.js';
+import { render, esc, $, on, toast, MIC_SVG, pillIcon, headRow } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { dosesFor, nextDose, upcoming, todayIso, addMinutes, nowHHMM } from '../schedule.js';
-import { formatTime, formatDate, t, translateText, slotLabel } from '../i18n.js';
+import { formatTime, formatDate, t } from '../i18n.js';
 import { showReminder } from './reminder.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 const DOCTOR_SVG = '<svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="32" cy="19" r="9"/><path d="M14 56v-4c0-9 7-15 15-15h6c8 0 15 6 15 15v4"/><path d="M26 37l6 8 6-8"/><path d="M22 39v8a5 5 0 0 0 10 0"/><circle cx="43" cy="47" r="3"/><path d="M43 44v-6"/></svg>';
-// Toggle on the left, read-aloud on the right, just below the greeting.
-const homeRow = (right) => scriptRow('', '').replace('<span class="grow"></span>', '').replace('</button></div>', `</button><span class="grow"></span>${right}</div>`);
+const CONFETTI_SVG = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4.5-12.5L16.5 15.5z"/><path d="M8.5 7.5c2 .5 6 4.5 8 8"/><path d="M14 4.5v.01M19.5 10v.01M17 3l-.8 2.4M21 7l-2.4.8M13 9.5c.7-1.6 2.3-2.5 4-2.2"/></svg>';
+const CONFETTI_COLORS = ['#F4A5FF', '#2C7F9A', '#FCE3FF', '#1F6278', '#D8C4DE', '#F4A5FF', '#2C7F9A', '#E1EEF2', '#F4A5FF', '#1F6278', '#2C7F9A', '#D8C4DE', '#F4A5FF', '#2C7F9A'];
+function confettiBits() {
+  return CONFETTI_COLORS.map((c, i) => {
+    const a = (i / CONFETTI_COLORS.length) * Math.PI * 2 - Math.PI / 2;
+    const d = 60 + (i % 3) * 22;
+    return `<i class="bit" style="background:${c};--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d + 18)}px;--r:${(i * 47) % 360}deg;animation-delay:${(i % 4) * 0.03}s"></i>`;
+  }).join('');
+}
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return todayIso(d); };
+let celebrated = false;   // once per time the app is opened
 
 export function home({ go }) {
   const p = store.profile;
   const lang = p.lang || 'hi';
-  let reading = false;
+  let hideMissed = false;   // "Not yet" hides the missed-dose card until the app is opened again
+  let burst = !celebrated;   // confetti bursts the first time Home shows everything done
+  celebrated = true;
   let alive = true;
 
   function draw() {
@@ -26,46 +37,55 @@ export function home({ go }) {
     const ahead = upcoming(today).slice(0, 3);
     const greeting = L(lang, `Namaste, ${p.name} ji`, `नमस्ते, ${p.name} जी`);
 
-    const nextCard = next
-      ? `<div class="card teal stack">
+    const missed = doses.filter((d) => d.status === 'missed');
+    const allTaken = doses.length > 0 && doses.every((d) => d.status === 'taken');
+    let statusCard = '';
+    if (missed.length && !hideMissed) {
+      const m = missed[0];
+      statusCard = `<div class="card missed-card stack">
+          <div class="row">${pillIcon(m.med, { box: 48, scale: 2.4, bg: 'transparent' })}
+            <p class="grow" style="font-size:19px;line-height:1.35;font-weight:600;text-wrap:balance">${L(lang, `Looks like you haven’t taken your ${m.med.name} today.`, `लगता है आज आपने ${m.med.name} नहीं ली।`)}</p></div>
+          <div class="grid2"><button class="btn primary" id="tookit">${L(lang, 'I took it', 'ले ली थी')}</button>
+            <button class="btn ghost" id="notyet">${L(lang, 'Not yet', 'अभी नहीं')}</button></div>
+          <p class="small">${L(lang, 'Check with your doctor on what to do about missed doses.', 'छूटी हुई दवा का क्या करना है, यह डॉक्टर से पूछ लीजिए।')}</p>
+        </div>`;
+    } else if (next) {
+      statusCard = `<div class="card teal stack">
           <p class="eyebrow">${esc(L(lang, 'Coming up', 'अगली दवा'))} · ${esc(formatTime(next.time, lang))}${next.status === 'snoozed' ? ' · ' + L(lang, 'snoozed', 'थोड़ी देर बाद') : ''}</p>
           <h2 data-notr>${esc(next.med.name)} ${esc(next.med.dose || '')}</h2>
           <p class="sub"><span data-tr>${esc(next.med.amount || '')}</span> · ${esc(t('food_' + (next.med.food || 'after'), lang))}${next.med.purpose ? ' · <span data-tr>' + esc(next.med.purpose) + '</span>' : ''}</p>
           <div class="grid2"><button class="btn pink" id="taken">${L(lang, 'Taken', 'ले ली')}</button>
           <button class="btn ghost" id="later">${L(lang, 'Later', 'बाद में')}</button></div>
-        </div>`
-      : doses.length
-        ? `<div class="card teal"><h2>${L(lang, 'That’s everything for today!', 'आज की सारी दवाइयाँ हो गईं!')}</h2><p class="sub">${L(lang, `Well done, ${p.name} ji.`, `शाबाश, ${p.name} जी।`)}</p></div>`
-        : `<div class="first-visit">${DOCTOR_SVG}
+        </div>`;
+    } else if (allTaken) {
+      // Every dose today is done: a soft, slowly moving gradient and a burst of confetti once per visit.
+      const tomorrow = store.profile && dosesFor(addDays(today, 1))[0];
+      statusCard = `<div class="card done-card">
+          <button class="confetti-btn" id="confetti" aria-label="${L(lang, 'Celebrate again', 'फिर से')}">${CONFETTI_SVG}${burst ? confettiBits() : ''}</button>
+          <p class="done-title">${L(lang, 'All of today’s medicines are done!', 'आज की सारी दवाइयाँ हो गईं!')}</p>
+          ${tomorrow ? `<p class="small">${L(lang, `Next is ${tomorrow.med.name} tomorrow at ${formatTime(tomorrow.time, lang)}.`, `अगली दवा ${tomorrow.med.name} कल ${formatTime(tomorrow.time, lang)} बजे।`)}</p>` : ''}
+        </div>`;
+      burst = false;
+    } else if (!doses.length) {
+      statusCard = `<div class="first-visit">${DOCTOR_SVG}
              <h2>${L(lang, 'No medicines yet', 'अभी कोई दवा नहीं')}</h2>
              <p>${L(lang, 'Record your next doctor visit, and I’ll set your reminders.', 'अगली बार डॉक्टर के पास जाएँ तो रिकॉर्ड कीजिए, मैं रिमाइंडर लगा दूँगी।')}</p></div>`;
-
-    // One card per time of day, every medicine taken then: pill, name, dose, how many.
-    const groups = [];
-    for (const d of doses) {
-      const key = `${d.time}|${d.meal}`;
-      let g = groups.find((x) => x.key === key);
-      if (!g) { g = { key, time: d.time, meal: d.meal, food: d.med.food, doses: [] }; groups.push(g); }
-      g.doses.push(d);
     }
-    groups.sort((x, y) => x.time.localeCompare(y.time));
-    const todayList = groups.length
-      ? `<p class="eyebrow" style="margin-top:4px">${L(lang, 'Today', 'आज')}</p>${groups.map((g) => {
-          const allTaken = g.doses.every((d) => d.status === 'taken');
-          const isNext = next && g.doses.some((d) => d.id === next.id);
-          const missed = g.doses.some((d) => d.status === 'missed');
-          const tag = allTaken ? L(lang, 'Taken', 'ले ली') : isNext ? L(lang, 'Next', 'अगली') : missed ? L(lang, 'Missed', 'छूट गई') : L(lang, 'Later', 'बाद में');
-          const tagColor = allTaken ? 'var(--green)' : isNext ? 'var(--teal-text)' : missed ? 'var(--plum)' : 'var(--muted)';
-          return `<div class="card slot ${allTaken ? 'taken' : isNext ? 'next' : ''}">
-            <div class="slot-head"><span class="dot ${allTaken ? 'taken' : isNext ? 'next' : ''}"></span>
-              <p class="eyebrow">${esc(slotLabel(g.meal, g.food, lang))}</p>
-              <span class="slot-time">${esc(formatTime(g.time, lang))}</span>
-              <span class="slot-tag" style="color:${tagColor}">· ${esc(tag)}</span></div>
-            ${g.doses.map((d) => `<div class="med-row">${pillIcon(d.med)}
-              <div class="grow" style="min-width:0"><p class="name" data-notr>${esc(d.med.name)} <span>${esc(d.med.dose || '')}</span></p>
-              <p class="amount" data-tr>${esc(d.med.amount || '')}</p></div></div>`).join('')}
-          </div>`;
-        }).join('')}` : '';
+
+    // Square cards, two to a row: a large pill, the name, the time; Taken / Upcoming / Forgotten at the top right.
+    const label = (d) => (d.status === 'taken' ? ['taken', L(lang, 'Taken', 'ले ली')]
+      : d.status === 'missed' ? ['missed', L(lang, 'Forgotten', 'छूट गई')] : ['upcoming', L(lang, 'Upcoming', 'आने वाली')]);
+    const todayList = doses.length
+      ? `<p class="eyebrow" style="margin-top:4px">${L(lang, 'Today', 'आज')}</p>
+         <div class="med-grid">${doses.map((d) => {
+            const [cls, tag] = label(d);
+            return `<div class="med-card" aria-label="${esc(`${d.med.name}, ${formatTime(d.time, lang)}, ${tag}`)}">
+              <span class="med-tag ${cls}">${esc(tag)}</span>
+              <div class="med-pill">${pillIcon(d.med, { box: 72, scale: 3.6, bg: 'transparent' })}</div>
+              <p class="name" data-notr>${esc(d.med.name)} <span>${esc(d.med.dose || '')}</span></p>
+              <p class="time">${esc(formatTime(d.time, lang))}</p>
+            </div>`;
+          }).join('')}</div>` : '';
 
     const aheadList = ahead.length
       ? `<div class="card"><p class="eyebrow">${L(lang, 'Coming up', 'आने वाला')}</p>${ahead.map((a) => `<div class="list-row"><span class="grow">${esc(a.kind === 'visit' ? L(lang, 'Next doctor visit', 'अगली बार डॉक्टर') : a.label)}</span><b class="small">${esc(a.date ? formatDate(a.date, lang) : '')}</b></div>`).join('')}</div>` : '';
@@ -78,29 +98,24 @@ export function home({ go }) {
         </a>` : '';
 
     render(`
-      <div><p class="small">${esc(formatDate(today, lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</p><h1 style="font-size:24px">${esc(greeting)}</h1></div>
-      ${homeRow(`<span class="row" style="gap:8px">
-          <button class="btn small ghost round-btn" id="read" aria-label="${L(lang, 'Read this aloud', 'पढ़कर सुनाओ')}">${SPEAKER_SVG}</button>
-        </span>`)}
-      ${p.setupIncomplete ? `<div class="card stack" style="border-color:#8FC0D0">
-          <div class="row"><span class="pill-box" style="width:36px;height:36px;background:var(--teal-soft)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F6278" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
-            <b class="grow">${L(lang, 'Complete your information', 'अपनी जानकारी पूरी करें')}</b></div>
-          <p class="small">${L(lang, 'Telling me when you eat and sleep lets me set medicine reminders at the right times. It only takes two minutes.', 'खाने और सोने का समय बताने से मैं दवाइयों के रिमाइंडर सही समय पर लगा पाऊँगी। बस दो मिनट लगेंगे।')}</p>
-          <a class="btn primary" href="#/setup">${L(lang, 'Finish setup', 'सेटअप पूरा करें')}</a>
-        </div>` : ''}
-      ${nextCard}
+      <div><p class="small">${esc(formatDate(today, lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
+        ${headRow(`<h1 style="font-size:24px">${esc(greeting)}</h1>`)}</div>
+      ${statusCard}
       ${todayList}
       ${aheadList}
       ${latestCard}
-      <div class="grow"></div>
-      <a class="btn primary big" href="#/record">${MIC_SVG.replace('<svg', '<svg width="24" height="24" fill="none" stroke="#032935" stroke-width="2.2" stroke-linecap="round"')} ${L(lang, 'Record my visit', 'डॉक्टर की बात रिकॉर्ड करें')}</a>
+      ${p.setupIncomplete ? `<a class="btn ghost" href="#/setup">${L(lang, 'Complete setup', 'सेटअप पूरा करें')}</a>` : ''}
       ${next ? `<button class="link" id="test" style="align-self:center">${L(lang, 'Try a reminder now', 'अभी रिमाइंडर सुनें')}</button>` : ''}
+      <div class="grow"></div>
+      <div class="sticky-cta"><a class="btn primary big" href="#/record">${MIC_SVG.replace('<svg', '<svg width="24" height="24" fill="none" stroke="#032935" stroke-width="2.2" stroke-linecap="round"')} ${L(lang, 'Record a doctor’s visit', 'डॉक्टर की बात रिकॉर्ड करें')}</a></div>
     `);
 
     const root = $('#screen');
     on(root, '#taken', 'click', () => { mark(next, 'taken'); toast(t('taken', lang)); });
     on(root, '#later', 'click', () => snooze(next));
-    on(root, '#read', 'click', () => readAloud(next, doses));
+    on(root, '#tookit', 'click', () => { const m = dosesFor(todayIso()).find((d) => d.status === 'missed'); if (m) mark(m, 'taken'); });
+    on(root, '#notyet', 'click', () => { hideMissed = true; draw(); });
+    on(root, '#confetti', 'click', () => { burst = true; draw(); });
     on(root, '#test', 'click', () => showReminder(next, { onDone: draw }));
   }
 
@@ -115,20 +130,6 @@ export function home({ go }) {
     store.setDose(todayIso(), dose.id, { status: 'snoozed', snoozes, until });
     toast(t('snoozed', lang, { time: formatTime(until, lang) }));
     draw();
-  }
-
-  async function readAloud(next, doses) {
-    if (reading) { voice.stopSpeaking(); reading = false; return; }
-    reading = true;
-    const left = doses.filter((d) => d.status !== 'taken').length;
-    const en = next
-      ? `Your next medicine is ${next.med.name}, ${next.med.amount}, at ${formatTime(next.time, 'en')}. You have ${left} left today.`
-      : 'You have no more medicines today.';
-    const text = lang === 'hi'
-      ? (next ? `आपकी अगली दवा ${next.med.name} है, ${formatTime(next.time, 'hi')} बजे। आज ${left} दवाइयाँ बाकी हैं।` : 'आज की सारी दवाइयाँ हो गई हैं।')
-      : await translateText(en, lang);
-    await voice.speak(text, lang);
-    reading = false;
   }
 
   draw();

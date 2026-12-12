@@ -1,7 +1,7 @@
 // Recording a doctor's visit: audio goes to Sarvam AI (or Wispr Flow) in 25-second chunks
 // so the transcript appears live; when it stops, Sarvam AI turns the transcript into a plan.
 // If transcription fails part-way, it switches to the browser's recogniser and keeps going.
-import { render, esc, $, on, toast, explain, uid, BARS, scriptRow } from '../ui.js';
+import { render, esc, $, on, toast, explain, uid, BARS, scriptRow, SCRIPT_TOGGLE } from '../ui.js';
 import { store, saveAudio } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
@@ -27,10 +27,9 @@ export function record({ go }) {
 
     if (s.stage === 'ready') {
       render(`
-        <a href="#/home" class="link" style="align-self:flex-start">← ${L(lang, 'Back', 'वापस')}</a>
-        ${scriptRow()}
+        <div class="head-row"><a href="#/home" class="link">← ${L(lang, 'Back', 'वापस')}</a><span class="grow"></span>${SCRIPT_TOGGLE}</div>
         <div class="grow center stack" style="justify-content:center">
-          <h1>${L(lang, `Ready when you are, ${p.name} ji`, `जब आप तैयार हों, ${p.name} जी`)}</h1>
+          <h1>${L(lang, 'Ready when you are', 'जब आप तैयार हों')}</h1>
           <p class="sub">${L(lang, 'I’ll listen to your visit and write everything down, so you don’t have to remember it all.', 'मैं डॉक्टर की पूरी बात सुनकर लिख लूँगी, ताकि आपको सब याद न रखना पड़े।')}</p>
           <div class="card" style="text-align:left"><p>${L(lang, 'It’s kind to let the doctor know: “I’m recording so I don’t forget.”', 'डॉक्टर को बता देना अच्छा रहेगा: “मैं रिकॉर्ड कर रही हूँ ताकि भूल न जाऊँ।”')}</p></div>
           ${s.error ? `<p class="chip plum">${esc(s.error)}</p>` : ''}
@@ -46,7 +45,7 @@ export function record({ go }) {
       render(`
         <div class="row between">
           <div class="row">${s.paused ? '' : '<span class="rec-dot"></span>'}<h2>${s.paused ? L(lang, 'Paused', 'रुका हुआ') : L(lang, 'Recording', 'रिकॉर्ड हो रहा है')}</h2></div>
-          <h2 id="clock" style="font-variant-numeric:tabular-nums">${mm}:${ss}</h2>
+          <div class="row" style="gap:10px"><h2 id="clock" style="font-variant-numeric:tabular-nums">${mm}:${ss}</h2>${SCRIPT_TOGGLE}</div>
         </div>
         ${scriptRow(s.paused ? '' : langPill(lang))}
         <div class="meter" aria-hidden="true"><i id="meter"></i></div>

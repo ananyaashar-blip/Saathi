@@ -39,7 +39,7 @@ export function showReminder(dose, { onDone } = {}) {
     box.innerHTML = `<div class="lock" role="dialog" aria-label="Medicine reminder">
       <p class="clock">${clock}</p>
       <p style="text-align:center;font-weight:700;margin-top:6px">${esc(now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
-      ${scriptRow(listening ? langPill(lang) : '')}
+      ${scriptRow(listening ? langPill(lang) : '', true)}
       <div class="activity">
         <div class="row"><span style="width:28px;height:28px;border-radius:8px;background:var(--pink)"></span>
           <b class="grow" style="font-size:14px">Saathi · ${esc(status)}</b>${voice.speaking ? BARS.replace('class="bars"', 'class="bars" style="height:16px"') : ''}</div>

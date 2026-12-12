@@ -147,6 +147,14 @@ export function pillIcon(med, { box = 40, scale = 1.8, bg = '#F1F6F8' } = {}) {
 
 // ---- Script toggle row ----------------------------------------------------------------
 // Sits just below each screen's header. `left` is what shares the row (a label, buttons).
-export function scriptRow(left = '', right = '') {
-  return `<div class="script-row">${left}<span class="grow"></span>${right}<button class="script-toggle" type="button" data-script-toggle data-keep hidden aria-pressed="false"><span data-native>अ</span><span data-latin>Aa</span></button></div>`;
+// The script toggle (native letters / Latin letters). It sits in the same place on every screen:
+// on the right, on the same row as the screen's heading (in setup, just under the progress bar).
+export const SCRIPT_TOGGLE = '<button class="script-toggle" type="button" data-script-toggle data-keep hidden aria-pressed="false"><span data-native>अ</span><span data-latin>Aa</span></button>';
+export function headRow(heading, extra = '') {
+  return `<div class="head-row"><div class="grow" style="min-width:0">${heading}</div>${extra}${SCRIPT_TOGGLE}</div>`;
+}
+// A row under the heading for the language Saathi is listening in (no toggle: that's in the heading row).
+export function scriptRow(left = '', withToggle = false) {
+  if (!left && !withToggle) return '';
+  return `<div class="script-row">${left}<span class="grow"></span>${withToggle ? SCRIPT_TOGGLE : ''}</div>`;
 }

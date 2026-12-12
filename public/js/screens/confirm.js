@@ -1,6 +1,6 @@
 // Read back and confirm: every medicine, test and the next visit on one screen.
 // Fix any one by voice; anything unclear gets no reminder until the person confirms it.
-import { render, esc, $, $$, on, toast, explain, miniMic, typeBtn, setListening, SPEAKER_SVG, CHECK_SVG, pillIcon, scriptRow } from '../ui.js';
+import { render, esc, $, $$, on, toast, explain, miniMic, typeBtn, setListening, SPEAKER_SVG, CHECK_SVG, pillIcon, scriptRow, SCRIPT_TOGGLE } from '../ui.js';
 import { store } from '../store.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
@@ -77,7 +77,7 @@ export function confirm({ go, id }) {
       <div class="row between" style="align-items:flex-end">
         <div><p class="eyebrow">${L(lang, 'From your visit', 'आपकी मुलाक़ात से')} · ${esc(formatDate(visit.date, lang))}</p>
         <h1 style="font-size:22px">${L(lang, 'Let’s check these together', 'चलिए, इन्हें साथ में देख लेते हैं')}</h1></div>
-        <button class="btn small ghost" id="read" style="width:44px;height:44px;border-radius:50%;padding:0" aria-label="${s.reading ? 'Stop reading' : 'Read aloud'}">${SPEAKER_SVG}</button>
+        <div class="row" style="gap:8px"><button class="btn small ghost" id="read" style="width:44px;height:44px;border-radius:50%;padding:0" aria-label="${s.reading ? 'Stop reading' : 'Read aloud'}">${SPEAKER_SVG}</button>${SCRIPT_TOGGLE}</div>
       </div>
       ${scriptRow(s.micOn || s.busy !== null ? langPill(lang) : '')}
       <p class="small">${s.reading ? L(lang, 'Reading them to you…', 'पढ़कर सुना रही हूँ…') : L(lang, 'Tap the speaker to hear them again.', 'फिर से सुनने के लिए स्पीकर दबाएँ।')}</p>
@@ -323,7 +323,7 @@ export function confirm({ go, id }) {
     const next = nextDose(todayIso());
     render(`
       <div class="grow center stack" style="justify-content:center">
-        <h1>${L(lang, `All checked, ${p.name} ji!`, `सब देख लिया, ${p.name} जी!`)}</h1>
+        <h1>${L(lang, 'All checked!', 'सब देख लिया!')}</h1>
         <p class="sub">${L(lang, 'Here’s what I’ve set up for you. I’ll speak to you when it’s time.', 'मैंने आपके लिए ये सब लगा दिया है। समय होने पर मैं आपको बताऊँगी।')}</p>
         <div class="card" style="width:100%;text-align:left">${list.map((it) => {
           const d = describe(it);

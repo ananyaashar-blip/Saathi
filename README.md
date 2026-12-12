@@ -6,6 +6,15 @@ Saathi records what the doctor says, in any of India's **22 scheduled languages*
 
 Built for the **Wispr Flow × Scaler** hackathon.
 
+
+### Latest changes
+- Setup: "Tap to speak" turns into "Listening…" in the same spot, in front of the pulse; the keyboard sits bottom left and Choose language bottom right; the script toggle sits under the progress bar.
+- The script toggle is in the same place on every screen: on the right, on the heading's row.
+- Home: square medicine cards, two to a row (pill, name, time; Taken / Upcoming / Forgotten top right); a card for a missed dose ("Looks like you haven't taken your … today", I took it / Not yet, and a note to check with the doctor); a gradient "all done" card with confetti; Record a doctor's visit stays fixed while the page scrolls; Complete setup is a secondary button; no read-aloud button.
+- The example visit's doctor switches to English for the instructions; in the transcript those lines are underlined, and a tap shows them in your language (tap again for English).
+- Latin script: hand-checked spellings for the app's fixed words (e.g. "Mulakatein"), and better rules for everything else.
+- Saathi uses the person's name for greetings and the start of a reminder, not in every line.
+
 ## Run it
 
 ```bash

@@ -1,5 +1,5 @@
 // Profile: everything Saathi remembers, editable by touch or just by saying it.
-import { render, esc, $, on, toast, explain, miniMic, setListening, scriptRow } from '../ui.js';
+import { render, esc, $, on, toast, explain, miniMic, setListening, scriptRow, SCRIPT_TOGGLE } from '../ui.js';
 import { store } from '../store.js';
 import { voice, DEFAULT_PACE } from '../voice.js';
 import { api } from '../api.js';
@@ -30,6 +30,7 @@ export function profile({ go, services }) {
         <span class="item-num ok" style="width:54px;height:54px;font-size:22px">${esc((p.name || '?').charAt(0))}</span>
         <div class="grow"><h1 style="font-size:24px">${esc(p.name || '')}</h1><p class="small">${esc(p.conditions || '')}</p></div>
         ${miniMic('pmic', 'Change something by voice')}
+        ${SCRIPT_TOGGLE}
       </div>
       ${scriptRow(listening ? langPill(lang) : '')}
       <div class="card" style="background:var(--mint);border-color:var(--mint)"><p class="small" style="color:var(--navy)">${listening ? L(lang, 'Listening… e.g. “I have lunch at 2 now.”', 'सुन रही हूँ… जैसे “अब मैं दो बजे खाना खाती हूँ।”') : L(lang, 'You can change anything just by telling me, like “I have lunch at 2 now.”', 'आप बस बोलकर कुछ भी बदल सकते हैं, जैसे “अब मैं दो बजे खाना खाती हूँ।”')}</p></div>

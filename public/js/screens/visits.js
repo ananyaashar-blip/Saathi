@@ -1,6 +1,6 @@
 // Visits: every visit, newest first; each opens its summary, transcript and recording.
 // Any of it can be read aloud or translated into the person's language.
-import { render, esc, $, $$, on, toast, explain, SPEAKER_SVG, scriptRow } from '../ui.js';
+import { render, esc, $, $$, on, toast, explain, SPEAKER_SVG, headRow } from '../ui.js';
 import { store, loadAudio } from '../store.js';
 import { voice, PLAYBACK_RATE } from '../voice.js';
 import { api } from '../api.js';
@@ -14,8 +14,7 @@ export function visits() {
   const list = store.visits;
   const [latest, ...rest] = list;
   render(`
-    <h1>${L(lang, 'Your visits', 'आपकी मुलाक़ातें')}</h1>
-    ${scriptRow()}
+    ${headRow(`<h1>${L(lang, 'Your visits', 'आपकी मुलाक़ातें')}</h1>`)}
     ${!list.length ? `<div class="card stack"><p>${L(lang, 'No visits yet. Record your next doctor visit and it will appear here.', 'अभी कोई मुलाक़ात नहीं। अगली बार डॉक्टर के पास रिकॉर्ड करें, वो यहाँ दिखेगी।')}</p><a class="btn primary" href="#/record">${L(lang, 'Record a visit', 'रिकॉर्ड करें')}</a></div>` : ''}
     ${latest ? `<a class="card teal stack" href="#/visit/${esc(latest.id)}" style="text-decoration:none">
       <p class="eyebrow">${L(lang, 'Latest', 'सबसे नई')} · ${esc(formatDate(latest.date, lang))}${latest.confirmed ? '' : ' · ' + L(lang, 'not checked yet', 'अभी जाँचा नहीं')}</p>
@@ -37,7 +36,7 @@ export function visitDetail({ id, go }) {
   const lang = p.lang || 'hi';
   const v = store.visit(id);
   if (!v) { go('#/visits'); return () => {}; }
-  const s = { tab: 'summary', translated: false, busy: false, cache: {}, reading: false, audioUrl: null };
+  const s = { tab: 'summary', translated: false, busy: false, cache: {}, reading: false, audioUrl: null, open: {}, lineTr: {} };
 
   function summaryRows() {
     const pl = v.plan;
@@ -68,9 +67,22 @@ export function visitDetail({ id, go }) {
       body = rows.length ? `<div class="card" lang="${s.translated ? lang : 'en'}">${shown.map(([k, val]) => `<div class="list-row" style="display:block"><p class="eyebrow">${esc(k)}</p><p>${esc(val)}</p></div>`).join('')}</div>`
         : `<p class="card">${L(lang, 'No summary yet.', 'अभी सारांश नहीं है।')} <a href="#/confirm/${esc(v.id)}">${L(lang, 'Make one', 'बनाएँ')}</a></p>`;
     } else if (s.tab === 'transcript') {
-      const lines = await Promise.all((v.transcript || []).map(async (l) => ({ ...l, text: await translated(l.text) })));
+      const raw = v.transcript || [];
+      // Lines said in English (the doctor often switches): underlined; a tap shows them in the person's language and back.
+      const english = raw.map((l) => lang !== 'en' && !s.translated && (l.lang === 'en' || (!l.lang && /^[\x00-\x7F‘’“”…–—]+$/.test(l.text || '') && /[a-z]{3}/i.test(l.text || ''))));
+      const lines = await Promise.all(raw.map(async (l, i) => {
+        if (!english[i]) return { ...l, text: await translated(l.text) };
+        if (!s.open[i]) return { ...l };
+        if (!s.lineTr[i]) { try { s.lineTr[i] = l.translation || await translateText(l.text, lang); } catch { s.lineTr[i] = l.text; } }
+        return { ...l, shown: s.lineTr[i] };
+      }));
       const whoLabel = (w) => (w === 'doctor' ? L(lang, 'Doctor', 'डॉक्टर') : w === 'patient' ? L(lang, 'You', 'आप') : '');
-      body = `<div class="card stack">${lines.length ? lines.map((l) => `<div class="transcript-line"><p class="eyebrow">${esc(l.at)}${l.who ? ' · ' + esc(whoLabel(l.who)) : ''}</p><p>${esc(l.text)}</p></div>`).join('') : L(lang, 'No transcript saved.', 'कोई बातचीत सेव नहीं है।')}</div>`;
+      const lineHtml = (l, i) => english[i]
+        ? `<button class="tr-line" type="button" data-line="${i}" lang="${s.open[i] ? lang : 'en'}" ${s.open[i] ? '' : 'data-notr'}>${esc(s.open[i] ? l.shown : l.text)}</button>
+           <p class="tr-tag">${s.open[i] ? L(lang, 'Translated · tap to see the English', 'हिंदी अनुवाद · अंग्रेज़ी में देखने के लिए दबाइए') : L(lang, `English · tap to see it in ${LANGS[lang].name}`, 'English · हिंदी में देखने के लिए दबाइए')}</p>`
+        : `<p>${esc(l.text)}</p>`;
+      body = `${english.some(Boolean) ? `<p class="small">${L(lang, `Tap an English line to see it in ${LANGS[lang].name}.`, 'अंग्रेज़ी वाली लाइन दबाइए, हिंदी में दिखेगी।')}</p>` : ''}
+        <div class="card stack">${lines.length ? lines.map((l, i) => `<div class="transcript-line ${l.who === 'patient' ? 'you' : 'doc'}"><p class="eyebrow">${esc(l.at)}${l.who ? ' · ' + esc(whoLabel(l.who)) : ''}</p>${lineHtml(l, i)}</div>`).join('') : L(lang, 'No transcript saved.', 'कोई बातचीत सेव नहीं है।')}</div>`;
     } else {
       body = s.audioUrl
         ? `<div class="card teal stack center"><p>${L(lang, 'Full recording', 'पूरी रिकॉर्डिंग')}</p><audio controls src="${s.audioUrl}" style="width:100%" data-rate></audio></div>`
@@ -80,8 +92,7 @@ export function visitDetail({ id, go }) {
     render(`
       <a href="#/visits" class="link" style="align-self:flex-start">← ${L(lang, 'Visits', 'मुलाक़ातें')}</a>
       <div><p class="eyebrow">${esc(formatDate(v.date, lang, { weekday: 'long', day: 'numeric', month: 'long' }))}</p>
-      <h1 style="font-size:23px">${esc((v.plan && v.plan.complaint) || L(lang, 'Doctor visit', 'डॉक्टर से मुलाक़ात'))}</h1></div>
-      ${scriptRow()}
+      ${headRow(`<h1 style="font-size:23px">${esc((v.plan && v.plan.complaint) || L(lang, 'Doctor visit', 'डॉक्टर से मुलाक़ात'))}</h1>`)}</div>
       <div class="tabs" role="tablist">${tabs.map(([k, label]) => `<button role="tab" data-tab="${k}" aria-selected="${s.tab === k}">${esc(label)}</button>`).join('')}</div>
       <div class="grid2">
         <button class="btn ghost" id="read">${SPEAKER_SVG} ${s.reading ? L(lang, 'Stop', 'रोकें') : L(lang, 'Read aloud', 'पढ़कर सुनाओ')}</button>
@@ -92,6 +103,7 @@ export function visitDetail({ id, go }) {
     const root = $('#screen');
     root.querySelectorAll('audio[data-rate]').forEach((a) => { a.preservesPitch = true; a.playbackRate = PLAYBACK_RATE; a.addEventListener('play', () => { a.playbackRate = PLAYBACK_RATE; }); });
     $$('[data-tab]', root).forEach((b) => b.addEventListener('click', () => { s.tab = b.dataset.tab; draw(); }));
+    $$('[data-line]', root).forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.line); s.open[i] = !s.open[i]; draw(); }));
     on(root, '#tr', 'click', async () => { s.busy = true; s.translated = !s.translated; await draw(); s.busy = false; draw(); });
     on(root, '#read', 'click', readAloud);
   }

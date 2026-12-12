@@ -11,6 +11,7 @@ import { DEFAULT_MEALS } from '../schedule.js';
 import { loadSample, addSampleVisit } from '../sample.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
+const GLOBE_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>';
 
 // General questions first; follow-ups are only asked for what the answer left out.
 const QUESTIONS = [
@@ -103,15 +104,14 @@ export function onboarding({ go, startAt = 'hello' }) {
     // during the questions it goes home with a reminder to finish later.
     // Skip appears once the name has been said; when the language wasn't recognised, Choose language opens the list.
     const afterName = s.stage === 'q' || (s.stage === 'hello' && s.detectedText);
-    const skipBtn = s.stage === 'unknown' ? '<button class="link" id="skiplang">Choose language</button>'
-      : afterName ? `<button class="link" id="skip">${L(lang, 'Skip for now', 'अभी छोड़ें')}</button>` : '<span></span>';
+    const skipBtn = afterName ? `<button class="link" id="skip">${L(lang, 'Skip for now', 'अभी छोड़ें')}</button>` : '<span></span>';
     const keyNote = s.keyNote
       ? `<div class="key-note" role="alert"><p><b>Voice isn’t available right now.</b> The Sarvam key isn’t working in this copy, so I can’t listen or speak. Add SARVAM_API_KEY to the .env file and restart.</p></div>` : '';
     top = `<p class="wordmark" data-keep>SAATHI</p>${keyNote}${s.stage !== 'done' ? `<div class="row between" style="width:100%;min-height:40px"><div class="dots" aria-label="Step ${step + 1} of ${total}">${dots}</div>
       ${skipBtn}</div>` : ''}`;
     if (s.stage === 'unknown') {
       title = 'Sorry, I couldn’t tell which language that was.';
-      sub = 'Could you tell me your name once more? Or tap Skip for now to finish setup later.';
+      sub = 'Could you tell me your name once more? Or tap Choose language to pick it from the list.';
     } else if (s.stage === 'hello') {
       title = 'Namaste! I’m Saathi.';
       sub = 'What’s your name? Talk to me in any language you like, and I’ll talk back the same way.';
@@ -129,11 +129,11 @@ export function onboarding({ go, startAt = 'hello' }) {
     }
 
     const statusText = {
-      idle: s.stage === 'hello' && s.picked ? L(lang, 'Tap and tell me your name', 'माइक दबाकर अपना नाम बताइए') : s.stage === 'hello' ? 'Tap and tell me your name' : s.stage === 'unknown' ? 'Tap and say your name again' : L(lang, 'Paused · tap the mic to carry on', 'रुका हुआ · माइक दबाकर फिर बोलिए'),
+      idle: (s.stage === 'hello' && !s.picked && !s.detectedText) || s.stage === 'unknown' ? 'Tap to speak' : L(lang, 'Tap to speak', 'बोलने के लिए दबाइए'),
       listen: hindiUi ? 'सुन रही हूँ…' : 'Listening…',
       speaking: hindiUi ? 'बोल रही हूँ…' : 'Speaking…',
       thinking: hindiUi ? 'समझ रही हूँ…' : 'Understanding…',
-      heard: hindiUi ? 'सुन रही हूँ… सही है तो “हाँ” कहिए' : 'Listening… say “yes” if that’s right',
+      heard: hindiUi ? 'सुन रही हूँ…' : 'Listening…',
       notheard: hindiUi ? 'माफ़ कीजिए, ठीक से सुन नहीं पाई। फिर से कहिए।' : 'Sorry, I didn’t catch that. Please say it again.'
     }[s.on ? s.phase : 'idle'] || '';
 
@@ -157,8 +157,13 @@ export function onboarding({ go, startAt = 'hello' }) {
       ? `<form id="typeform" class="row"><input class="text-input" id="typed" ${phoneStep ? 'type="tel" inputmode="tel"' : ''} placeholder="${s.stage === 'hello' ? 'Type your name' : phoneStep ? L(lang, 'Phone number', 'फ़ोन नंबर') : L(lang, 'Type your answer', 'अपना जवाब लिखें')}" autocomplete="off">
          <button class="btn primary" type="submit">OK</button></form>` : '';
 
-    const chips = s.stage === 'hello' && !s.detectedText && !s.on && !s.picked && !s.keyNote
-      ? `<button class="lang-link" id="pick" data-keep>Choose your language · 22 Indian languages</button>` : '';
+    // Bottom row: keyboard on the far left; Choose language on the far right until the language is known.
+    const choose = (s.stage === 'hello' && !s.detectedText) || s.stage === 'unknown'
+      ? `<button class="btn ghost lang-btn" id="pick" type="button" data-keep>${GLOBE_SVG} ${s.picked ? L(lang, 'Change language', 'भाषा बदलें') : 'Choose language'}</button>` : '';
+    const foot = s.stage !== 'done'
+      ? `<div class="setup-foot">${typeBtn('kbd', L(lang, 'Type instead', 'लिखकर बताइए')).replace('class="icon-btn"', `class="icon-btn${s.showType ? ' on' : ''}"`)}<span class="grow"></span>${choose}</div>` : '';
+    // Language chip on the left once Saathi knows it; the script toggle always on the right.
+    const knownLang = s.stage === 'q' || s.stage === 'done' || s.detectedText || s.picked;
 
     const summary = s.stage === 'done'
       ? `<div class="card summary">${summaryRows().map(([k, v, tight]) => `<div class="list-row${tight ? ' tight' : ''}"><span class="grow muted">${esc(k)}</span><b style="text-align:right">${esc(v)}</b></div>`).join('')}</div>` : '';
@@ -168,23 +173,20 @@ export function onboarding({ go, startAt = 'hello' }) {
     render(`
       <div class="center stack setup" style="flex:1">
         ${top}
-        ${s.stage !== 'hello' || s.detectedText ? scriptRow(langPill(lang)) : ''}
+        ${scriptRow(knownLang ? langPill(lang) : '', true)}
         ${cur && cur.parent ? `<p class="eyebrow" style="color:var(--plum)">${cur.kind === 'encourage' ? L(lang, 'A note for your health', 'सेहत की एक बात') : L(lang, 'Just one more thing', 'बस एक बात और')}</p>` : ''}
         <h1 lang="${(s.stage === 'hello' && !s.detectedText && !s.picked) || s.stage === 'unknown' ? 'en' : lang}" style="margin-top:8px"><span${sayTitle ? ` data-say="${esc(title)}"` : ''}>${esc(title)}</span></h1>
         ${sub ? `<p class="sub" lang="${lang}"><span${sayTitle ? ` data-say="${esc(sub)}"` : ''}>${esc(sub)}</span></p>` : ''}
         <div class="grow" style="display:flex;flex-direction:column;justify-content:center;gap:8px;width:100%">
-          ${s.stage === 'done' ? summary : `<div class="mic-row">${bigMic('mic', s.on ? 'Pause listening' : 'Start listening')}${typeBtn('kbd', L(lang, 'Type instead', 'लिखकर बताइए')).replace('class="icon-btn"', `class="icon-btn${s.showType ? ' on' : ''}"`)}</div>
-            <div class="status">${s.on && (s.phase === 'listen' || s.phase === 'heard') ? BARS : ''}</div>
-            <p class="status" style="min-height:0">${esc(statusText)}</p>
-            ${s.on && s.stage === 'q' ? `<p class="small">${L(lang, 'Tap the mic to pause', 'रोकने के लिए माइक दबाएँ')}</p>` : ''}
-`}
+          ${s.stage === 'done' ? summary : `<div class="mic-stage">${bigMic('mic', s.on ? 'Pause listening' : 'Tap to speak')}
+            <p class="mic-status" aria-live="polite">${esc(statusText)}</p></div>`}
         </div>
         <div class="stack" style="width:100%">
           ${heardCard}
           ${answerButtons}
           ${phoneButtons}
           ${typeBox}
-          ${chips}
+          ${foot}
           ${s.stage === 'done' ? `<button class="btn pink big" id="finish">${L(lang, 'Take me home', 'होम पर चलें')}</button>` : ''}
         </div>
       </div>`);
@@ -198,15 +200,14 @@ export function onboarding({ go, startAt = 'hello' }) {
     on(root, '#mic', 'click', () => { if (s.on) pause(); else start(); });
     on(root, '#skip', 'click', skipToHome);
     // Language not recognised: choose it from the list and carry on in it; skipping uses Hindi.
-    on(root, '#skiplang', 'click', () => pickLanguage(choose, null, {
+    on(root, '#pick', 'click', () => (s.stage !== 'unknown' ? pickLanguage(choose, null) : pickLanguage(choose, null, {
       lead: 'I couldn’t tell which language you spoke. Choose the one you’re comfortable with, or skip and I’ll use Hindi. You can finish setup later from Home.',
       skipLabel: 'Skip · continue in Hindi',
       onSkip: () => { s.lang = 'hi'; skipToHome(); }
-    }));
+    })));
     on(root, '#again', 'click', () => decide('again'));
     on(root, '#yes', 'click', () => decide('yes'));
     on(root, '#finish', 'click', finish);
-    on(root, '#pick', 'click', () => pickLanguage(choose, null));
     on(root, '#nophone', 'click', () => decide('skip'));
     // Keyboard beside the mic: type instead of speaking (and back again).
     on(root, '#kbd', 'click', () => { s.showType = !s.showType; draw(); const el = $('#typed'); if (el) el.focus(); });

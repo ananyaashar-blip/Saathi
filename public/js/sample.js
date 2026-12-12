@@ -69,6 +69,17 @@ export function sampleVisit(sample) {
 export async function addSampleVisit(sample) {
   for (const v of store.visits.filter((x) => x.sample)) store.removeVisit(v.id);
   const visit = sampleVisit(sample);
+  // Like many doctors, this one switches to English for the instructions: lines 3, 5 and 7 are in English,
+  // with the person's own language kept as the translation they can tap to see.
+  if (sample.code !== 'en') {
+    try {
+      const en = await loadSample('en');
+      for (const i of [2, 4, 6]) {
+        const line = visit.transcript[i];
+        Object.assign(line, { translation: line.text, text: en.text[`visit.${i + 1}`], lang: 'en', audio: en.audio[`visit.${i + 1}`] });
+      }
+    } catch { /* keep it all in their language */ }
+  }
   const own = store.profile && store.profile.name;
   if (own && own !== sample.name) {
     for (const line of visit.transcript) {

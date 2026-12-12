@@ -23,7 +23,7 @@ const pending = { tr: new Set(), rom: new Set() };
 let timer = null;
 let root = null;
 
-const cacheKey = (kind) => `__${kind}`;
+const cacheKey = (kind) => `__${kind}2`;   // "2": spellings improved, so older saved ones are dropped
 const getCache = (kind, text) => store.cachedTranslation(kind === 'rom' ? cacheKey('rom') : lang, text);
 const setCache = (kind, text, out) => store.cacheTranslation(kind === 'rom' ? cacheKey('rom') : lang, text, out);
 
@@ -44,6 +44,25 @@ function wantsTranslation(text, noTr, force) {
 // The text a node should show, or null if part of it is still being fetched.
 // Latin letters follow English writing rules: full stops instead of "।", and a capital letter
 // at the start of the text and of every sentence ("aap kaise hain? main theek hoon." -> "Aap kaise hain? Main theek hoon.").
+// Hand-checked Latin spellings for the app's own fixed words, the way people type them
+// ("मुलाक़ातें" is "Mulakatein", not "Muqabaten"). Everything else goes through the converter.
+const LATIN_FIXED = {
+  hi: {
+    'होम': 'Home', 'पूछें': 'Poochhein', 'मुलाक़ातें': 'Mulakatein', 'प्रोफ़ाइल': 'Profile',
+    'आज': 'Aaj', 'ले ली': 'Le li', 'छूट गई': 'Chhoot gayi', 'आने वाली': 'Aane wali', 'बाद में': 'Baad mein',
+    'अगली दवा': 'Agli dawa', 'आने वाला': 'Aane wala', 'पिछली बार': 'Pichhli baar', 'दवाइयाँ': 'Dawaiyan',
+    'सारांश': 'Saaraansh', 'पूरी बात': 'Poori baat', 'ऑडियो': 'Audio', 'आपकी मुलाक़ातें': 'Aapki mulakatein',
+    'सेटअप पूरा करें': 'Setup poora karein', 'डॉक्टर की बात रिकॉर्ड करें': 'Doctor ki baat record karein',
+    'वापस': 'Vaapas', 'अभी नहीं': 'Abhi nahin', 'ले ली थी': 'Le li thi', 'साथी से पूछें': 'Saathi se poochhein',
+    'लिखकर पूछें': 'Likhkar poochhein', 'फिर से': 'Phir se', 'बोलने के लिए दबाइए': 'Bolne ke liye dabaiye',
+    'सुन रही हूँ…': 'Sun rahi hoon…', 'भाषा बदलें': 'Bhasha badlein', 'अभी छोड़ें': 'Abhi chhodein',
+    'हाँ, सही है': 'Haan, sahi hai', 'फिर से कहूँ': 'Phir se kahoon', 'होम पर चलें': 'Home par chalein',
+    'अभी कोई दवा नहीं': 'Abhi koi dawa nahin', 'आज की सारी दवाइयाँ हो गईं!': 'Aaj ki saari dawaiyan ho gayin!',
+    'मेरे रिमाइंडर लगाओ': 'Mere reminder lagao', 'पर्ची जोड़ें': 'Parchi jodein', 'फ़ोटो लें': 'Photo lein',
+    'गैलरी से चुनें': 'Gallery se chunein', 'रद्द करें': 'Radd karein'
+  }
+};
+
 export function sentenceCase(text) {
   return String(text)
     .replace(/\s*[।॥]/g, '.')
@@ -62,7 +81,9 @@ function render(src, noTr, force) {
   if (mode === 'latin' && NATIVE.test(text)) {
     // Sarvam's romanisation when we have it; until then (or without a key) the built-in one,
     // so the toggle always works.
-    let rom = getCache('rom', text.trim());
+    // Fixed words of the app (bottom bar, buttons, headings) use hand-checked spellings.
+    let rom = LATIN_FIXED[lang] && LATIN_FIXED[lang][text.trim()];
+    if (rom === undefined) rom = getCache('rom', text.trim());
     if (rom !== undefined && NATIVE.test(rom)) rom = undefined;   // an old failed attempt was saved
     if (rom === undefined) {
       if (enabled && romApi) pending.rom.add(text.trim());
