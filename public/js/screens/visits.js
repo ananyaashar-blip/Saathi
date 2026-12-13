@@ -56,36 +56,52 @@ export function visitDetail({ id, go }) {
     return rows;
   }
 
-  async function translated(text) {
-    if (!s.translated || lang === 'en') return text;
-    if (s.cache[text]) return s.cache[text];
-    const out = await translateText(text, lang);
-    s.cache[text] = out;
-    return out;
+  // Shown at once: text already in the person's language (or script) needs no translation. Anything still
+  // being translated shows as a skeleton line, and the screen redraws when it arrives.
+  let alive = true;
+  const pending = new Map();
+  const needsTr = (text) => s.translated && lang !== 'en' && text && !/[^\x00-\x7F‘’“”…–—·]/.test(text);
+  function tr(text) {
+    if (!needsTr(text)) return text;
+    if (s.cache[text] != null) return s.cache[text];
+    if (!pending.has(text)) {
+      pending.set(text, translateText(text, lang)
+        .then((out) => { s.cache[text] = out; }, () => { s.cache[text] = text; })
+        .finally(() => { pending.delete(text); soon(); }));
+    }
+    return null;
   }
+  let redraw = 0;   // lines fill in as their translations arrive, a few at a time
+  const soon = () => { if (!redraw) redraw = setTimeout(() => { redraw = 0; if (alive) draw(); }, 60); };
+  const SKEL = '<span class="skel" aria-hidden="true"></span>';
+  const show = (text, wide) => { const t = tr(text); return t == null ? SKEL.replace('skel', wide ? 'skel wide' : 'skel') : esc(t); };
 
-  async function draw() {
+  function draw() {
+    if (!alive) return;
     const rows = summaryRows();
     let body = '';
     if (s.tab === 'summary') {
-      const shown = await Promise.all(rows.map(async ([k, val]) => [await translated(k), await translated(val)]));
-      body = rows.length ? `<div class="card" lang="${s.translated ? lang : 'en'}">${shown.map(([k, val]) => `<div class="list-row" style="display:block"><p class="eyebrow">${esc(k)}</p><p>${esc(val)}</p></div>`).join('')}</div>`
+      body = rows.length ? `<div class="card" lang="${s.translated ? lang : 'en'}" aria-busy="${pending.size > 0}">${rows.map(([k, val]) => `<div class="list-row" style="display:block"><p class="eyebrow">${show(k)}</p><p>${show(val, true)}</p></div>`).join('')}</div>`
         : `<p class="card">${L(lang, 'No summary yet.', 'अभी सारांश नहीं है।')} <a href="#/confirm/${esc(v.id)}">${L(lang, 'Make one', 'बनाएँ')}</a></p>`;
     } else if (s.tab === 'transcript') {
       const raw = v.transcript || [];
       // Lines said in English (the doctor often switches): underlined; a tap shows them in the person's language and back.
       const english = raw.map((l) => lang !== 'en' && (l.lang === 'en' || (!l.lang && /^[\x00-\x7F‘’“”…–—]+$/.test(l.text || '') && /[a-z]{3}/i.test(l.text || ''))));
-      const lines = await Promise.all(raw.map(async (l, i) => {
-        if (!english[i]) return { ...l, text: await translated(l.text) };
+      const lines = raw.map((l, i) => {
+        if (!english[i]) return { ...l, html: show(l.text, true) };
         if (!s.open[i]) return { ...l };
-        if (!s.lineTr[i]) { try { s.lineTr[i] = l.translation || await translateText(l.text, lang); } catch { s.lineTr[i] = l.text; } }
-        return { ...l, shown: s.lineTr[i] };
-      }));
+        if (s.lineTr[i] == null && l.translation) s.lineTr[i] = l.translation;
+        if (s.lineTr[i] == null) {
+          s.lineTr[i] = translateText(l.text, lang).catch(() => l.text);
+          s.lineTr[i].then((out) => { s.lineTr[i] = out; if (alive) draw(); });
+        }
+        return { ...l, shown: typeof s.lineTr[i] === 'string' ? s.lineTr[i] : null };
+      });
       const whoLabel = (w) => (w === 'doctor' ? L(lang, 'Doctor', 'डॉक्टर') : w === 'patient' ? L(lang, 'You', 'आप') : '');
       const lineHtml = (l, i) => english[i]
-        ? `<button class="tr-line" type="button" data-line="${i}" lang="${s.open[i] ? lang : 'en'}" ${s.open[i] ? '' : 'data-notr'}>${esc(s.open[i] ? l.shown : l.text)}</button>
+        ? `<button class="tr-line" type="button" data-line="${i}" lang="${s.open[i] ? lang : 'en'}" ${s.open[i] ? '' : 'data-notr'}>${s.open[i] ? (l.shown == null ? SKEL.replace('skel', 'skel wide') : esc(l.shown)) : esc(l.text)}</button>
            <p class="tr-tag">${s.open[i] ? L(lang, 'Translated · tap to see the English', 'हिंदी अनुवाद · अंग्रेज़ी में देखने के लिए दबाइए') : L(lang, `English · tap to see it in ${LANGS[lang].name}`, 'English · हिंदी में देखने के लिए दबाइए')}</p>`
-        : `<p>${esc(l.text)}</p>`;
+        : `<p>${l.html}</p>`;
       body = `${english.some(Boolean) ? `<p class="small">${L(lang, `Tap an English line to see it in ${LANGS[lang].name}.`, 'अंग्रेज़ी वाली लाइन दबाइए, हिंदी में दिखेगी।')}</p>` : ''}
         <div class="card stack">${lines.length ? lines.map((l, i) => `<div class="transcript-line ${l.who === 'patient' ? 'you' : 'doc'}"><p class="eyebrow">${esc(l.at)}${l.who ? ' · ' + esc(whoLabel(l.who)) : ''}</p>${lineHtml(l, i)}</div>`).join('') : L(lang, 'No transcript saved.', 'कोई बातचीत सेव नहीं है।')}</div>`;
     } else if (s.tab === 'prescription') {
@@ -163,5 +179,5 @@ export function visitDetail({ id, go }) {
     if (s.tab === 'audio') draw();
   });
   draw();
-  return () => { if (unmount) unmount(); voice.stopSpeaking(); if (s.audioUrl) URL.revokeObjectURL(s.audioUrl); if (s.rxUrl) URL.revokeObjectURL(s.rxUrl); $('#overlay').innerHTML = ''; };
+  return () => { alive = false; if (unmount) unmount(); voice.stopSpeaking(); if (s.audioUrl) URL.revokeObjectURL(s.audioUrl); if (s.rxUrl) URL.revokeObjectURL(s.rxUrl); $('#overlay').innerHTML = ''; };
 }

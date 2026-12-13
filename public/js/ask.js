@@ -20,7 +20,7 @@ export function askSheet({ greet = false } = {}) {
   let open = true;
 
   // They talked over an answer: stop (the voice already has) and listen to what they're saying.
-  const onBarge = () => { if (open && s.mode === 'answered') listen(); };
+  const onBarge = () => { if (open && (s.mode === 'answered' || s.greeting)) { s.greeting = false; listen(); } };
   window.addEventListener('saathi-barge', onBarge);
   const close = () => {
     open = false; if (ctl) ctl.abort(); voice.stopSpeaking(); voice.bargeIn = true;
@@ -38,7 +38,7 @@ export function askSheet({ greet = false } = {}) {
     if (s.mode === 'listen') {
       body = `<div class="ask-center">
         ${bigMic('askmic', L(lang, 'Listening. Tap when you’re done', 'सुन रही हूँ। बोल चुकें तो दबाइए'))}
-        <h3>${L(lang, 'I’m listening…', 'सुन रही हूँ…')}</h3>
+        ${s.hello ? `<h3 lang="${lang}"><span data-say="${esc(s.hello)}">${esc(s.hello)}</span></h3>` : `<h3>${L(lang, 'I’m listening…', 'सुन रही हूँ…')}</h3>`}
         <div class="ask-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <p>${L(lang, 'Ask anything, like “Which medicine do I take after lunch?”', 'कुछ भी पूछिए, जैसे “दोपहर के खाने के बाद कौन-सी दवा लेनी है?”')}</p></div>`;
       foot = `<div class="ask-foot">${typeBtn('askkbd', L(lang, 'Type instead', 'लिखकर पूछें'))}<p class="small">${L(lang, 'Type instead', 'लिखकर पूछें')}</p></div>`;
@@ -64,7 +64,7 @@ export function askSheet({ greet = false } = {}) {
       <div class="ask-head"><h2>${L(lang, 'Helper', 'मदद')}</h2><button class="ask-close" id="askclose" aria-label="${L(lang, 'Close', 'बंद करें')}">${CLOSE_SVG}</button></div>
       ${body}${foot}</div></div>`;
     if (s.mode === 'answered') { const w = $('#askmic-wrap', box); if (w) w.style.cssText = 'width:84px;height:84px;margin:0'; }
-    if (s.mode === 'listen') setListening('askmic', true);
+    if (s.mode === 'listen') setListening('askmic', !s.greeting);   // still saying hello: not listening yet
     const th = $('#askthread', box); if (th) th.scrollTop = th.scrollHeight;
     bind();
   }
@@ -107,6 +107,7 @@ export function askSheet({ greet = false } = {}) {
   }
 
   async function ask(question, after = s.mode === 'chat' ? 'chat' : 'answered') {
+    s.hello = '';
     s.thread.push({ me: true, text: question });
     const wait = { text: L(lang, 'Thinking…', 'सोच रही हूँ…'), wait: true };
     s.thread.push(wait);
@@ -140,10 +141,13 @@ export function askSheet({ greet = false } = {}) {
   if (!greet) { listen(); return; }
   // Opened by "Hey Saathi": say hello by name, then listen.
   (async () => {
+    // Same screen as tapping Helper: the listening view, with the hello as its heading.
+    s.mode = 'listen'; s.greeting = true; draw();
     const hello = await tl('wakeHello', lang, { name: p.name || '' });
     if (!open) return;
-    s.thread.push({ text: hello }); s.mode = 'answered'; draw();
+    s.hello = hello; draw();
     await voice.speak(hello, lang);
-    if (open && (s.mode === 'answered')) listen();
+    s.greeting = false;
+    if (open && s.mode === 'listen' && !voice.mic.listening) listen();
   })();
 }

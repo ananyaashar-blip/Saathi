@@ -2,13 +2,14 @@
 // Fix any one by voice; anything unclear gets no reminder until the person confirms it.
 import { render, esc, $, $$, on, toast, explain, miniMic, typeBtn, setListening, SPEAKER_SVG, CHECK_SVG, pillIcon, scriptRow, SCRIPT_TOGGLE, SEND_SVG } from '../ui.js';
 import { store } from '../store.js';
-import { UPLOAD_SVG, prescriptionSheet, readPrescription } from '../rx.js';
+import { UPLOAD_SVG, prescriptionSheet, readPrescription, MEAL } from '../rx.js';
 import { voice } from '../voice.js';
 import { api } from '../api.js';
 import { tl, t, formatTime, formatDate, translateText, intentOf, slotLabel, langPill } from '../i18n.js';
 import { doseTime, nextDose, todayIso } from '../schedule.js';
 import { showReminder } from './reminder.js';
 
+const MUTE_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 export function confirm({ go, id }) {
   const p = store.profile;
@@ -58,10 +59,10 @@ export function confirm({ go, id }) {
       <div class="row between" style="align-items:flex-end">
         <div><p class="eyebrow">${L(lang, 'From your visit', 'आपकी मुलाक़ात से')} · ${esc(formatDate(visit.date, lang))}</p>
         <h1 style="font-size:22px">${L(lang, 'Let’s check these together', 'चलिए, इन्हें साथ में देख लेते हैं')}</h1></div>
-        <div class="row" style="gap:8px"><button class="btn small ghost" id="read" style="width:44px;height:44px;border-radius:50%;padding:0" aria-label="${s.reading ? 'Stop reading' : 'Read aloud'}">${SPEAKER_SVG}</button>${SCRIPT_TOGGLE}</div>
+        <div class="row" style="gap:8px"><button class="btn small ghost${s.reading ? ' on' : ''}" id="read" style="width:44px;height:44px;border-radius:50%;padding:0" aria-pressed="${s.reading}" aria-label="${s.reading ? L(lang, 'Mute', 'आवाज़ बंद करें') : L(lang, 'Read aloud from the beginning', 'शुरू से सुनें')}">${s.reading ? MUTE_SVG : SPEAKER_SVG}</button>${SCRIPT_TOGGLE}</div>
       </div>
       ${scriptRow(s.micOn || s.busy !== null ? langPill(lang) : '')}
-      <p class="small">${s.reading ? L(lang, 'Reading them to you…', 'पढ़कर सुना रही हूँ…') : L(lang, 'Tap the speaker to hear them again.', 'फिर से सुनने के लिए स्पीकर दबाएँ।')}</p>
+      <p class="small">${s.reading ? L(lang, 'Reading them to you… Tap the speaker to mute.', 'पढ़कर सुना रही हूँ… आवाज़ बंद करने के लिए स्पीकर दबाएँ।') : L(lang, 'Tap the speaker to hear them again from the beginning.', 'शुरू से फिर सुनने के लिए स्पीकर दबाएँ।')}</p>
       <div class="stack">${slotCards(list)}${list.map((it, k) => (it.kind === 'medicine' ? '' : card(it, k))).join('')}</div>
       <div class="grow"></div>
       <p class="small" style="text-align:center">${s.reading_rx ? L(lang, 'Reading the prescription…', 'पर्ची पढ़ रही हूँ…') : s.micOn ? L(lang, 'Listening…', 'सुन रही हूँ…') : L(lang, 'Or just say “all correct”, or tell me which one to change.', 'या बस “सब सही है” कहिए, या बताइए क्या बदलना है।')}</p>
@@ -218,13 +219,24 @@ export function confirm({ go, id }) {
     draw();
   }
 
+  // Reads the plan aloud by itself when the screen opens. The speaker button stops it (mute), and a second
+  // tap starts again from the beginning. The intro starts at once while the rest is translated and voiced.
+  let readRun = 0;
   async function readAll() {
-    if (s.reading) { voice.stopSpeaking(); s.reading = false; draw(); return; }
+    if (s.reading) { readRun++; voice.stopSpeaking(); s.reading = false; draw(); return; }
+    const run = ++readRun;
     s.reading = true; draw();
-    const intro = await tl('readBackIntro', lang);
     const lines = items().map((it, k) => `${k + 1}. ${describe(it, lang === 'hi' ? 'hi' : 'en').speak}`).join(' ');
-    const text = lang === 'hi' || lang === 'en' ? `${intro} ${lines}` : `${intro} ${await translateText(lines, lang)}`;
+    const rest = lang === 'hi' || lang === 'en' ? Promise.resolve(lines) : translateText(lines, lang);
+    rest.then((t) => voice.prefetch(t, lang));
+    const intro = await tl('readBackIntro', lang);
+    if (run !== readRun) return;
+    await voice.speak(intro, lang);
+    if (run !== readRun) return;
+    const text = await rest;
+    if (run !== readRun) return;
     await voice.speak(text, lang);
+    if (run !== readRun) return;
     s.reading = false; draw();
   }
 
@@ -314,6 +326,6 @@ export function confirm({ go, id }) {
   }
 
   draw();
-  if (plan() && !visit.confirmed) setTimeout(() => { if (alive && !s.reading) readAll(); }, 400);
-  return () => { alive = false; if (ctl) ctl.abort(); voice.stopSpeaking(); voice.bargeIn = true; };
+  if (plan() && !visit.confirmed) setTimeout(() => { if (alive && !s.reading) readAll(); }, 150);
+  return () => { alive = false; readRun++; if (ctl) ctl.abort(); voice.stopSpeaking(); voice.bargeIn = true; };
 }

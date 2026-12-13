@@ -24,7 +24,7 @@ export async function shrink(file) {
     return { data: c.toDataURL('image/jpeg', 0.85).split(',')[1], mime: 'image/jpeg' };
   } finally { URL.revokeObjectURL(url); }
 }
-const MEAL = { breakfast: ['breakfast', 'नाश्ते'], lunch: ['lunch', 'दोपहर के खाने'], dinner: ['dinner', 'रात के खाने'], bedtime: ['bedtime', 'सोने से पहले'] };
+export const MEAL = { breakfast: ['breakfast', 'नाश्ते'], lunch: ['lunch', 'दोपहर के खाने'], dinner: ['dinner', 'रात के खाने'], bedtime: ['bedtime', 'सोने से पहले'] };
 
 
 /** The sheet: Take a photo / Upload from gallery / Cancel. Calls back with the chosen file. */

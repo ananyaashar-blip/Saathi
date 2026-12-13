@@ -17,6 +17,30 @@ const MEAL_WORDS = {
   sleep: /sleep|sona|सो|ನಿದ್ದೆ|தூக்க|నిద్ర/i
 };
 
+// "Lunch changed from 1:00 pm to 2:00 pm." One sentence per field that changed, naming the field as the form does.
+function describeChanges(before, after, lang) {
+  const meals0 = { ...DEFAULT_MEALS, ...(before.meals || {}) };
+  const meals1 = { ...DEFAULT_MEALS, ...(after.meals || {}) };
+  const paceName = (v) => (Number(v) <= 0.95 ? L(lang, 'Slower', 'धीरे') : Number(v) >= 1.3 ? L(lang, 'Quicker', 'तेज़') : L(lang, 'Normal', 'सामान्य'));
+  const langName = (c) => (LANGS[c] ? `${LANGS[c].native} (${LANGS[c].name})` : c || '');
+  const fields = [
+    [L(lang, 'Name', 'नाम'), before.name, after.name],
+    [L(lang, 'Language', 'भाषा'), langName(before.lang), langName(after.lang)],
+    ...['breakfast', 'lunch', 'dinner', 'sleep'].map((k) => [
+      { breakfast: L(lang, 'Breakfast', 'नाश्ता'), lunch: L(lang, 'Lunch', 'दोपहर का खाना'), dinner: L(lang, 'Dinner', 'रात का खाना'), sleep: L(lang, 'Bedtime', 'सोने का समय') }[k],
+      formatTime(meals0[k], lang), formatTime(meals1[k], lang)]),
+    [L(lang, 'Sees the doctor for', 'डॉक्टर के पास किस लिए'), before.conditions, after.conditions],
+    [L(lang, 'Who takes care of you', 'देखभाल कौन करता है'), before.caregiver, after.caregiver],
+    [L(lang, 'Their phone number', 'उनका फ़ोन नंबर'), before.caregiverPhone, after.caregiverPhone],
+    [L(lang, 'Speaking speed', 'बोलने की रफ़्तार'), before.pace != null ? paceName(before.pace) : paceName(DEFAULT_PACE), after.pace != null ? paceName(after.pace) : paceName(DEFAULT_PACE)]
+  ];
+  return fields.filter(([, a, b]) => (a || '') !== (b || '')).map(([label, a, b]) => {
+    if (!a) return L(lang, `${label} set to ${b}.`, `${label}: ${b} जोड़ दिया।`);
+    if (!b) return L(lang, `${label} removed (it was ${a}).`, `${label} हटा दिया (पहले ${a} था)।`);
+    return L(lang, `${label} changed from ${a} to ${b}.`, `${label} ${a} से बदलकर ${b} कर दिया।`);
+  }).join(' ');
+}
+
 export function profile({ go, services }) {
   let listening = false;
   let ctl = null;
@@ -68,11 +92,13 @@ export function profile({ go, services }) {
     const val = (id) => $('#' + id).value;
     const meals = {};
     for (const k of ['breakfast', 'lunch', 'dinner', 'sleep']) meals[k] = val(k) || DEFAULT_MEALS[k];
+    const before = { ...store.profile, pace: store.profile.pace != null ? store.profile.pace : voice.pace };
     store.setProfile({ name: val('name').trim(), lang: val('lang'), meals, conditions: val('conditions'), caregiver: val('caregiver'), caregiverPhone: val('caregiverPhone').trim(), pace: Number(val('pace')) });
     voice.pace = Number(val('pace'));
     setLanguage(store.profile.lang);
     refreshSampleLanguage(store.profile.lang).then(draw);
-    toast(L(store.profile.lang, 'Saved.', 'सेव हो गया।'));
+    const said = describeChanges(before, store.profile, store.profile.lang);
+    if (said) toast(said, 6000);   // nothing changed: nothing to say
     draw();
   }
 
@@ -92,18 +118,25 @@ export function profile({ go, services }) {
       if (meal) {
         const { value } = await api.parse(meal, text, lang).catch(() => ({ value: null }));
         if (value) {
+          const before = { ...p };
           store.setProfile({ meals: { ...DEFAULT_MEALS, ...(p.meals || {}), [meal]: value } });
-          const msg = L(lang, `Done. ${meal} is now ${formatTime(value, 'en')}.`, `हो गया। अब समय ${formatTime(value, 'hi')} है।`);
-          toast(msg); voice.speak(msg, lang);
+          const msg = describeChanges(before, store.profile, lang) || L(lang, 'That’s already the time I have.', 'यही समय पहले से है।');
+          toast(msg, 6000); voice.speak(msg, lang);
         }
       } else if (langHit) {
+        const before = { ...p };
         store.setProfile({ lang: langHit[0] });
         setLanguage(langHit[0]);
         await refreshSampleLanguage(langHit[0]);
-        toast(`${langHit[1].native} · ${langHit[1].name}`);
+        toast(describeChanges(before, store.profile, langHit[0]) || `${langHit[1].native} · ${langHit[1].name}`, 6000);
       } else if (/family|beta|beti|बेटा|बेटी|son|daughter|tell|बताना/i.test(text)) {
         const { value } = await api.parse('caregiver', text, lang).catch(() => ({ value: null }));
-        if (value) { store.setProfile({ caregiver: value }); toast(L(lang, `Family contact: ${value}`, `परिवार में: ${value}`)); }
+        if (value) {
+          const before = { ...p };
+          store.setProfile({ caregiver: value });
+          const msg = describeChanges(before, store.profile, lang);
+          if (msg) { toast(msg, 6000); voice.speak(msg, lang); }
+        }
       } else {
         toast(L(lang, `I heard “${text}”. Try “I have lunch at 2 now.”`, `मैंने सुना “${text}”। जैसे कहिए “अब मैं दो बजे खाना खाती हूँ।”`), 5000);
       }

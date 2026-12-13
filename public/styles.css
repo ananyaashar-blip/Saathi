@@ -392,3 +392,10 @@ html[data-script="latin"] #app :is([data-notr], [data-keep], [lang="en"], .med-c
 
 /* Cards in a scrolling page keep their full height: they never squash and overlap. */
 main > .card, main > .med-grid, main > .missed-card { flex-shrink: 0; }
+
+/* Skeleton line while a translation loads */
+.skel { display: block; height: 14px; width: 55%; margin: 6px 0; border-radius: 7px; background: linear-gradient(90deg, #EDE3F1 0%, #F7F0F9 50%, #EDE3F1 100%); background-size: 200% 100%; animation: skel 1.2s ease-in-out infinite; }
+.skel.wide { width: 90%; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+.btn.ghost.on { background: var(--teal); color: #fff; border-color: var(--teal); }
