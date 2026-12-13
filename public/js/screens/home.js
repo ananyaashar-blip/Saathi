@@ -115,7 +115,7 @@ export function home({ go }) {
       ${todayList}
       ${aheadList}
       ${latestCard}
-      ${next ? `<button class="link" id="test" style="align-self:center">${L(lang, 'See how a reminder looks', 'देखिए रिमाइंडर कैसा दिखेगा')}</button>` : ''}
+      ${next ? `<button class="link" id="test" style="align-self:center">${L(lang, 'Hear how a reminder sounds', 'सुनिए रिमाइंडर कैसा लगेगा')}</button>` : ''}
       <div class="grow"></div>
       <div class="sticky-cta"><a class="btn primary big" href="#/record">${MIC_SVG.replace('<svg', '<svg width="24" height="24" fill="none" stroke="#032935" stroke-width="2.2" stroke-linecap="round"')} ${L(lang, 'Record a doctor’s visit', 'डॉक्टर की बात रिकॉर्ड करें')}</a></div>
     `);

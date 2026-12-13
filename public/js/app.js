@@ -4,14 +4,14 @@ import { $, $$, toast } from './ui.js';
 import { api, onApiError } from './api.js';
 import { store } from './store.js';
 import { voice, DEFAULT_PACE } from './voice.js';
-import { dueDose } from './schedule.js';
+import { dueDose, nextDose, nowHHMM, addMinutes } from './schedule.js';
 import { onboarding } from './screens/onboarding.js';
 import { home } from './screens/home.js';
 import { record } from './screens/record.js';
 import { confirm } from './screens/confirm.js';
 import { visits, visitDetail } from './screens/visits.js';
 import { profile } from './screens/profile.js';
-import { showReminder, isReminderOpen } from './screens/reminder.js';
+import { showReminder, isReminderOpen, prefetchReminder } from './screens/reminder.js';
 import { startLocalizer, setLanguage, setEnabled } from './localize.js';
 import { splash } from './screens/splash.js';
 import { askSheet } from './ask.js';
@@ -90,6 +90,9 @@ function route() {
 function reminderClock() {
   setInterval(() => {
     if (!store.profile || isReminderOpen() || currentRoute === 'record' || currentRoute === 'welcome' || currentRoute === 'setup') return;
+    // Fetch the next reminder's voice in the 15 minutes before it's due, so it speaks at once.
+    const next = nextDose();
+    if (next && next.time <= addMinutes(nowHHMM(), 15) && next.time >= nowHHMM()) prefetchReminder(next);
     const dose = dueDose();
     if (dose) showReminder(dose, { onDone: () => { if (currentRoute === 'home' || currentRoute === '') route(); } });
   }, 20000);

@@ -304,7 +304,7 @@ export function confirm({ go, id }) {
           return `<div class="list-row"><span class="grow">${esc(d.title)}</span><b class="small" style="color:${flagged ? 'var(--plum)' : 'var(--green)'}">${esc(state)}</b></div>`;
         }).join('')}</div>
       </div>
-      ${next ? `<button class="btn primary big" id="hear">${L(lang, 'See how a reminder looks', 'देखिए रिमाइंडर कैसा दिखेगा')}</button>` : ''}
+      ${next ? `<button class="btn primary big" id="hear">${L(lang, 'Hear how a reminder sounds', 'सुनिए रिमाइंडर कैसा लगेगा')}</button>` : ''}
       <a class="btn ghost big" href="#/home">${L(lang, 'Go home', 'होम पर चलें')}</a>`);
     on($('#screen'), '#hear', 'click', () => showReminder(next, { preview: true }));
   }

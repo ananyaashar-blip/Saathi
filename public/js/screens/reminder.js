@@ -1,9 +1,11 @@
 // The medicine reminder, shown like a notification on the phone's lock screen.
-// Silent: the person taps "Taken" or "Later". Nothing waits on speech, so every tap acts at once.
+// Saathi speaks it aloud as soon as it opens; the person answers with the buttons (no listening here).
+// Taps never wait for speech: any button stops the voice and acts at once.
 // Closing it counts as "later", so a dose that's still due comes back in 10 minutes, not every few seconds.
 // A preview (from "Hear how a reminder sounds") changes nothing and has a single "Understood" button.
 import { $, esc, pillIcon } from '../ui.js';
 import { store } from '../store.js';
+import { voice } from '../voice.js';
 import { tl, t, formatTime, translateText } from '../i18n.js';
 import { todayIso, addMinutes, nowHHMM } from '../schedule.js';
 
@@ -15,6 +17,8 @@ export function isReminderOpen() { return open; }
 export function showReminder(dose, { onDone, preview = false } = {}) {
   if (!dose || open) return;
   open = true;
+  const bargeWas = voice.bargeIn;
+  voice.bargeIn = false;   // no listening in a reminder: noise must not cut it off
   const p = store.profile || {};
   const lang = p.lang || 'hi';
   const box = $('#overlay');
@@ -23,9 +27,11 @@ export function showReminder(dose, { onDone, preview = false } = {}) {
   let why = '';
   let closeTimer = 0;
 
-  const close = () => {
+  const close = (keepVoice = false) => {
     if (!open) return;
     open = false;
+    if (!keepVoice) voice.stopSpeaking();
+    voice.bargeIn = bargeWas === undefined ? true : bargeWas;
     clearTimeout(closeTimer);
     box.innerHTML = '';
     onDone && onDone();
@@ -60,7 +66,7 @@ export function showReminder(dose, { onDone, preview = false } = {}) {
       </div>
     </div>`;
     const q = (id) => $(id, box);
-    q('#r-ok') && q('#r-ok').addEventListener('click', close);
+    q('#r-ok') && q('#r-ok').addEventListener('click', () => close());
     q('#r-taken') && q('#r-taken').addEventListener('click', () => act('taken'));
     q('#r-later') && q('#r-later').addEventListener('click', () => act('later'));
     q('#r-why') && q('#r-why').addEventListener('click', () => act('why'));
@@ -68,13 +74,15 @@ export function showReminder(dose, { onDone, preview = false } = {}) {
   }
 
   function act(what, quiet = false) {
+    voice.stopSpeaking();
     const today = todayIso();
     if (what === 'taken') {
       store.setDose(today, dose.id, { status: 'taken', at: new Date().toISOString() });
       mode = 'taken';
       line = L(lang, 'Well done! I’ve noted it down.', 'बहुत बढ़िया! मैंने लिख लिया है।');
       paint();
-      closeTimer = setTimeout(close, 1200);
+      speakLine(line);
+      closeTimer = setTimeout(() => close(true), 1500);
       return;
     }
     if (what === 'later') {
@@ -87,7 +95,8 @@ export function showReminder(dose, { onDone, preview = false } = {}) {
       mode = 'snoozed';
       line = L(lang, `No problem. I’ll remind you again at ${formatTime(until, 'en')}.`, `कोई बात नहीं। मैं ${formatTime(until, 'hi')} बजे फिर याद दिलाऊँगी।`);
       paint();
-      closeTimer = setTimeout(close, 1200);
+      speakLine(line);
+      closeTimer = setTimeout(() => close(true), 1500);
       return;
     }
     if (what === 'why') {
@@ -96,19 +105,33 @@ export function showReminder(dose, { onDone, preview = false } = {}) {
       const en = `${dose.med.name} is ${/^(for|keeps)/i.test(purpose) ? '' : 'for '}${purpose.toLowerCase()}.`;
       why = lang === 'en' ? en : '…';
       paint();
-      if (lang !== 'en') translateText(en, lang).then((tx) => { why = tx; paint(); });
+      if (lang !== 'en') translateText(en, lang).then((tx) => { why = tx; paint(); speakLine(tx); });
+      else speakLine(en);
     }
   }
 
-  // Show it straight away; the friendly line fills in when it's ready.
+  // Speak without blocking: the screen and buttons never wait for the voice.
+  function speakLine(text) { if (open && text) voice.speak(text, lang).catch(() => {}); }
+
+  // Show it straight away and speak the moment the line is ready (its voice is usually fetched ahead).
   paint();
   const vars = { name: p.name || '', med: dose.med.name, amount: dose.med.amount || '', food: t('food_' + (dose.med.food || 'after'), lang) };
   tl(dose.snoozes && !preview ? 'remindAgain' : 'remind', lang, vars).then((text) => {
     if (mode !== 'ring') return;
     line = text;
     paint();
+    speakLine(text);
     if (!preview && 'Notification' in window && Notification.permission === 'granted' && document.hidden) {
       try { new Notification('Saathi', { body: text, silent: false }); } catch { /* ignore */ }
     }
   }).catch(() => {});
+}
+
+/** Fetch a dose's reminder voice ahead of time, so it speaks the instant the reminder opens. */
+export function prefetchReminder(dose) {
+  if (!dose) return;
+  const p = store.profile || {};
+  const lang = p.lang || 'hi';
+  const vars = { name: p.name || '', med: dose.med.name, amount: dose.med.amount || '', food: t('food_' + (dose.med.food || 'after'), lang) };
+  tl(dose.snoozes ? 'remindAgain' : 'remind', lang, vars).then((text) => voice.prefetch(text, lang)).catch(() => {});
 }
