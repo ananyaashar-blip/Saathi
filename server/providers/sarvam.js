@@ -134,7 +134,11 @@ export async function transcribe({ audio, languages, keyterms = [] }) {
   if (!audio || typeof audio !== 'string') throw new ProviderError('Sarvam AI', 400, 'No audio was sent');
   const wav = Buffer.from(audio, 'base64');
   const langs = Array.isArray(languages) ? languages.filter(Boolean) : [];
-  const languageCode = langs.length === 1 && langInfo(langs[0]) ? toSarvam(langs[0]) : 'unknown';
+  // One known language (with or without English): tell Sarvam which. Its models handle English mixed in,
+  // and letting it guess every answer afresh made Hindi come back as Punjabi. Only "unknown" asks it to detect.
+  const own = langs.filter((l) => l !== 'en' && l !== 'unknown' && langInfo(l));
+  const languageCode = own.length === 1 ? toSarvam(own[0])
+    : langs.length === 1 && langs[0] === 'en' ? toSarvam('en') : 'unknown';
   const texts = [];
   let detected = null;
   for (const piece of splitWav(wav)) {

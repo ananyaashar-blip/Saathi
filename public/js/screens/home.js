@@ -102,9 +102,9 @@ export function home({ go }) {
 
     const latestCard = latest
       ? `<a class="card" href="#/visit/${esc(latest.id)}" style="text-decoration:none;display:block">
-          <p class="eyebrow">${L(lang, 'Latest visit', 'पिछली बार')} · ${esc(formatDate(latest.date, lang))}</p>
+          <p class="eyebrow"><span>${L(lang, 'Latest visit', 'पिछली बार')}</span> · <span>${esc(formatDate(latest.date, lang))}</span></p>
           <p style="font-weight:700">${esc((latest.plan && latest.plan.complaint) || L(lang, 'Doctor visit', 'डॉक्टर से मुलाक़ात'))}</p>
-          <p class="small">${latest.plan ? (latest.plan.medicines || []).length : 0} ${L(lang, 'medicines', 'दवाइयाँ')}${latest.plan && latest.plan.follow_up ? ' · ' + L(lang, 'next visit ', 'अगली बार ') + esc(formatDate(latest.plan.follow_up, lang)) : ''}</p>
+          <p class="small"><span>${latest.plan ? (latest.plan.medicines || []).length : 0} ${L(lang, 'medicines', 'दवाइयाँ')}</span>${latest.plan && latest.plan.follow_up ? ` · <span>${L(lang, 'next visit', 'अगली बार')}</span> <span>${esc(formatDate(latest.plan.follow_up, lang))}</span>` : ''}</p>
         </a>` : '';
 
     render(`

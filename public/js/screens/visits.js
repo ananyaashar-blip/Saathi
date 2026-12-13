@@ -21,7 +21,7 @@ export function visits() {
     ${headRow(`<h1>${L(lang, 'Your visits', 'आपकी मुलाक़ातें')}</h1>`)}
     ${!list.length ? `<div class="card stack"><p>${L(lang, 'No visits yet. Record your next doctor visit and it will appear here.', 'अभी कोई मुलाक़ात नहीं। अगली बार डॉक्टर के पास रिकॉर्ड करें, वो यहाँ दिखेगी।')}</p><a class="btn primary" href="#/record">${L(lang, 'Record a visit', 'रिकॉर्ड करें')}</a></div>` : ''}
     ${latest ? `<a class="card teal stack" href="#/visit/${esc(latest.id)}" style="text-decoration:none">
-      <p class="eyebrow">${L(lang, 'Latest', 'सबसे नई')} · ${esc(formatDate(latest.date, lang))}${latest.confirmed ? '' : ' · ' + L(lang, 'not checked yet', 'अभी जाँचा नहीं')}</p>
+      <p class="eyebrow"><span>${L(lang, 'Latest', 'सबसे नई')}</span> · <span>${esc(formatDate(latest.date, lang))}</span>${latest.confirmed ? '' : ` · <span>${L(lang, 'not checked yet', 'अभी जाँचा नहीं')}</span>`}</p>
       <h2>${esc((latest.plan && latest.plan.complaint) || L(lang, 'Doctor visit', 'डॉक्टर से मुलाक़ात'))}</h2>
       ${latest.plan && latest.plan.advice ? `<p class="sub">${esc(latest.plan.advice)}</p>` : ''}
       <div class="row" style="flex-wrap:wrap;gap:6px">
@@ -51,7 +51,7 @@ export function visitDetail({ id, go }) {
     if (pl.diagnosis) rows.push(['Doctor said', pl.diagnosis + (pl.advice ? '. ' + pl.advice : '')]);
     else if (pl.advice) rows.push(['Doctor said', pl.advice]);
     (pl.medicines || []).forEach((m) => rows.push(['Medicine', `${m.name}${m.dose ? ' ' + m.dose : ''} · ${(m.meals || []).map((meal) => `${meal} (${formatTime(doseTime(meal, m.food, p.meals), 'en')})`).join(', ')}${m.askDoctor ? ' · ask the doctor about the dose' : ''}`]));
-    (pl.tests || []).forEach((x) => rows.push(['Test', `${x.name}${x.by ? ', by ' + formatDate(x.by, 'en') : ''}`]));
+    (pl.tests || []).forEach((x) => rows.push(['Test', `${x.name}${x.by ? ' · ' + formatDate(x.by, lang) : ''}`]));
     if (pl.follow_up) rows.push(['Next visit', formatDate(pl.follow_up, 'en', { weekday: 'long', day: 'numeric', month: 'long' })]);
     return rows;
   }

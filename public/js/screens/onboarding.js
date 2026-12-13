@@ -326,7 +326,8 @@ export function onboarding({ go, startAt = 'hello' }) {
         s.stage = 'unknown'; s.on = false; s.phase = 'idle'; draw();
         return;
       }
-      if (!s.fixedLang) s.lang = r.language;
+      // Detected once: keep that language for the rest of setup, so it never flips between answers.
+      if (!s.fixedLang) { s.lang = r.language; s.fixedLang = true; }
       voice.userName = '';
       s.phase = 'thinking'; draw();
       const parsed = await api.parse('name', r.text, s.lang).catch(() => ({ value: null }));
