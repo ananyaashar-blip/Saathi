@@ -2,6 +2,7 @@
 // Text and voices were generated ahead of time (scripts/build-samples.mjs), so the sample
 // works without a key or network. They're machine-made, so the app always labels them.
 import { store, saveAudio } from './store.js';
+import { joinClips } from './audio.js';
 import { todayIso } from './schedule.js';
 import { LANGS } from './i18n.js';
 import { setLanguage } from './localize.js';
@@ -48,7 +49,7 @@ export function sampleVisit(sample) {
     language: sample.code,
     date: shift(-10),
     confirmed: true,
-    duration: 75,
+    duration: null,   // set from the real recording once it's built
     transcript,
     plan: {
       complaint: T['plan.complaint'],
@@ -99,8 +100,9 @@ export async function addSampleVisit(sample, keepId = null) {
   store.addVisit(visit);
   try {
     const parts = await Promise.all(visit.transcript.map((l) => fetch(l.audio).then((r) => r.arrayBuffer())));
-    await saveAudio(visit.id, new Blob(parts, { type: 'audio/mpeg' }));
-    store.updateVisit(visit.id, { hasAudio: true });
+    const { blob, seconds } = await joinClips(parts);
+    await saveAudio(visit.id, blob);
+    store.updateVisit(visit.id, { hasAudio: true, duration: Math.round(seconds) });
   } catch { /* the transcript still shows */ }
   return visit;
 }
@@ -119,8 +121,9 @@ export async function applySample(sample) {
   // One recording for the Audio tab: the visit's lines joined end to end.
   try {
     const parts = await Promise.all(visit.transcript.map((l) => fetch(l.audio).then((r) => r.arrayBuffer())));
-    await saveAudio(visit.id, new Blob(parts, { type: 'audio/mpeg' }));
-    store.updateVisit(visit.id, { hasAudio: true });
+    const { blob, seconds } = await joinClips(parts);
+    await saveAudio(visit.id, blob);
+    store.updateVisit(visit.id, { hasAudio: true, duration: Math.round(seconds) });
   } catch { /* the transcript still plays line by line */ }
   return visit;
 }

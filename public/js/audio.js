@@ -13,6 +13,11 @@ export class Mic {
     this.muted = false;      // true while Saathi is speaking, so it doesn't hear itself
     this.noiseFloor = 0.01;
     this.listeners = new Set();
+    // Barge-in: while Saathi speaks, the mic still watches for the person talking over it.
+    this.ring = [];            // the last ~1.5 s of audio, so the first words of an interruption aren't lost
+    this.onBarge = null;       // set by Voice while speaking; called once with the audio so far
+    this._loudMs = 0;
+    this.listening = 0;        // how many listenOnce() calls are running (the wake word waits for 0)
   }
 
   get ready() { return Boolean(this.ctx && this.stream); }
@@ -54,8 +59,25 @@ export class Mic {
     for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
     const rms = Math.sqrt(sum / input.length);
     this.level = Math.min(1, rms * 8);
-    if (this.muted) return;
     const pcm = downsample(input, this.ctx.sampleRate, TARGET_RATE);
+    const frameMs = (input.length / this.ctx.sampleRate) * 1000;
+    this.ring.push(pcm);
+    if (this.ring.length * frameMs > 1500) this.ring.shift();
+    if (this.muted) {
+      // Saathi is talking. Echo cancellation removes most of its own voice from the mic, so a clearly
+      // louder sound held for about a quarter of a second is the person speaking: stop and listen.
+      if (this.onBarge) {
+        const loud = rms > Math.max(0.045, this.noiseFloor * 4);
+        this._loudMs = loud ? this._loudMs + frameMs : Math.max(0, this._loudMs - frameMs / 2);
+        if (this._loudMs >= 250) {
+          const fn = this.onBarge;
+          this.onBarge = null; this._loudMs = 0;
+          fn(this.ring.slice(-6));
+        }
+      }
+      return;
+    }
+    this._loudMs = 0;
     for (const fn of this.listeners) fn(pcm, rms);
   }
 
@@ -68,16 +90,20 @@ export class Mic {
    * @param {AbortSignal} [o.signal] cancel listening
    * @param {(state:string)=>void} [o.onState] 'waiting' | 'speaking' | 'done'
    */
-  listenOnce({ startTimeoutMs = 9000, silenceMs = 1000, maxMs = 20000, signal, onState } = {}) {
+  listenOnce({ startTimeoutMs = 9000, silenceMs = 1500, maxMs = 20000, signal, onState, seed, onPause, onResume } = {}) {
     return new Promise((resolve) => {
       const chunks = [];
       const preroll = [];
-      let started = false, quietFor = 0, elapsed = 0, finished = false;
+      let started = false, quietFor = 0, elapsed = 0, finished = false, voicedMs = 0, paused = false;
       const frameMs = (4096 / this.ctx.sampleRate) * 1000;
+      this.listening++;
+      // They interrupted Saathi: their first words are already here, so we're mid-sentence from the start.
+      if (seed && seed.length) { started = true; chunks.push(...seed); voicedMs = seed.length * frameMs; }
 
       const finish = (result) => {
         if (finished) return;
         finished = true;
+        this.listening--;
         this.listeners.delete(onFrame);
         if (signal) signal.removeEventListener('abort', onAbort);
         onState && onState('done');
@@ -105,15 +131,27 @@ export class Mic {
           return;
         }
         chunks.push(pcm);
-        quietFor = loud ? 0 : quietFor + frameMs;
-        if (quietFor >= silenceMs || elapsed >= maxMs) finish(concat(chunks));
+        if (loud) {
+          voicedMs += frameMs;
+          if (paused) { paused = false; onResume && onResume(); }
+          quietFor = 0;
+        } else {
+          quietFor += frameMs;
+        }
+        // A short pause may just be thinking ("my lunch is at… one o'clock"): wait a little longer
+        // when they've only said a word or two, and the normal time once they've said something.
+        // (Soft word endings already count as quiet, so the real pause allowed is a little longer.)
+        const needed = voicedMs < 1200 ? Math.max(silenceMs, 1800) : silenceMs;
+        // Early in the pause, start understanding what was said, so the reply is quick.
+        if (!paused && quietFor >= 500) { paused = true; onPause && onPause(concat(chunks)); }
+        if (quietFor >= needed || elapsed >= maxMs) finish(concat(chunks));
       };
 
       if (signal) {
-        if (signal.aborted) return resolve(null);
+        if (signal.aborted) { this.listening--; return resolve(null); }
         signal.addEventListener('abort', onAbort);
       }
-      onState && onState('waiting');
+      onState && onState(started ? 'speaking' : 'waiting');
       this.listeners.add(onFrame);
     });
   }
@@ -214,4 +252,31 @@ export function wavBase64(pcm) {
 
 export function wavBlob(pcm) {
   return new Blob([toWav(pcm)], { type: 'audio/wav' });
+}
+
+/**
+ * Join several recorded clips (MP3 or any format the browser decodes) into one clean 16 kHz WAV,
+ * with a short pause between them. Gluing MP3 files end to end keeps the first file's header,
+ * so players report the first clip's length (13 s) for the whole thing; a WAV has the true length.
+ * Resolves { blob, seconds }.
+ */
+export async function joinClips(arrayBuffers, gapSeconds = 0.35) {
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const decoder = new Offline(1, 1, TARGET_RATE);
+  const decoded = [];
+  for (const ab of arrayBuffers) decoded.push(await decoder.decodeAudioData(ab.slice(0)));
+  const seconds = decoded.reduce((t, b) => t + b.duration, 0) + gapSeconds * Math.max(0, decoded.length - 1);
+  const ctx = new Offline(1, Math.ceil(seconds * TARGET_RATE) + 1, TARGET_RATE);
+  let at = 0;
+  for (const b of decoded) {
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.connect(ctx.destination);
+    src.start(at);
+    at += b.duration + gapSeconds;
+  }
+  const out = (await ctx.startRendering()).getChannelData(0);
+  const pcm = new Int16Array(out.length);
+  for (let i = 0; i < out.length; i++) pcm[i] = Math.max(-1, Math.min(1, out[i])) * 0x7fff;
+  return { blob: wavBlob(pcm), seconds: pcm.length / TARGET_RATE };
 }

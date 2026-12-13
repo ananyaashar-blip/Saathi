@@ -16,6 +16,8 @@ import { startLocalizer, setLanguage, setEnabled } from './localize.js';
 import { splash } from './screens/splash.js';
 import { askSheet } from './ask.js';
 import { startKaraoke } from './karaoke.js';
+import { startScrollbar } from './scrollbar.js';
+import { startWake } from './wake.js';
 
 let services = { transcription: false, language: false };
 let cleanup = null;
@@ -123,8 +125,14 @@ async function boot() {
   window.addEventListener('saathi-key-unavailable', () => { services.transcription = false; services.language = false; voice.setServices(services); setEnabled(false); showBanner(); });
   window.addEventListener('saathi-audio-blocked', () => toast('Tap the screen to hear Saathi.'));
   window.addEventListener('hashchange', route);
-  $('#navask').addEventListener('click', askSheet);
+  $('#navask').addEventListener('click', () => askSheet());
+  // "Hey Saathi" on a quiet screen (nothing open, nothing listening) opens the Helper with a hello.
+  startWake({
+    isIdle: () => ['home', 'visits', 'visit', 'profile'].includes(currentRoute) && !$('#overlay').innerHTML.trim() && !isReminderOpen(),
+    onWake: () => askSheet({ greet: true })
+  });
   startKaraoke();
+  startScrollbar();
   if (!location.hash) location.hash = store.profile && store.profile.name ? '#/home' : '#/welcome';
   else route();
   reminderClock();

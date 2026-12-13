@@ -6,6 +6,13 @@ import { dosesFor, nextDose, upcoming, todayIso, addMinutes, nowHHMM } from '../
 import { formatTime, formatDate, t } from '../i18n.js';
 import { showReminder } from './reminder.js';
 
+const ico = (body) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const STATUS_ICON = {
+  taken: ico('<path d="M5 12.5l4.2 4.2L19 7"/>'),
+  missed: ico('<path d="M9.2 9a2.9 2.9 0 1 1 4.1 2.6c-.8.4-1.3 1.1-1.3 2v.6"/><circle cx="12" cy="18" r=".6" fill="currentColor"/>'),
+  upcoming: ico('<circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.8l2.4 1.6M10 3h4M12 3v3.5M18.2 6.3l1.3-1.3"/>')
+};
+
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 const DOCTOR_SVG = '<svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="32" cy="19" r="9"/><path d="M14 56v-4c0-9 7-15 15-15h6c8 0 15 6 15 15v4"/><path d="M26 37l6 8 6-8"/><path d="M22 39v8a5 5 0 0 0 10 0"/><circle cx="43" cy="47" r="3"/><path d="M43 44v-6"/></svg>';
 const CONFETTI_SVG = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4.5-12.5L16.5 15.5z"/><path d="M8.5 7.5c2 .5 6 4.5 8 8"/><path d="M14 4.5v.01M19.5 10v.01M17 3l-.8 2.4M21 7l-2.4.8M13 9.5c.7-1.6 2.3-2.5 4-2.2"/></svg>';
@@ -62,8 +69,10 @@ export function home({ go }) {
       const tomorrow = store.profile && dosesFor(addDays(today, 1))[0];
       statusCard = `<div class="card done-card">
           <button class="confetti-btn" id="confetti" aria-label="${L(lang, 'Celebrate again', 'फिर से')}">${CONFETTI_SVG}${burst ? confettiBits() : ''}</button>
-          <p class="done-title">${L(lang, 'All of today’s medicines are done!', 'आज की सारी दवाइयाँ हो गईं!')}</p>
-          ${tomorrow ? `<p class="small">${L(lang, `Next is ${tomorrow.med.name} tomorrow at ${formatTime(tomorrow.time, lang)}.`, `अगली दवा ${tomorrow.med.name} कल ${formatTime(tomorrow.time, lang)} बजे।`)}</p>` : ''}
+          <div class="done-text">
+            <p class="done-title">${L(lang, 'All of today’s medicines are done!', 'आज की सारी दवाइयाँ हो गईं!')}</p>
+            ${tomorrow ? `<p class="small">${L(lang, `Next is ${tomorrow.med.name} tomorrow at ${formatTime(tomorrow.time, lang)}.`, `अगली दवा ${tomorrow.med.name} कल ${formatTime(tomorrow.time, lang)} बजे।`)}</p>` : ''}
+          </div>
         </div>`;
       burst = false;
     } else if (!doses.length) {
@@ -73,14 +82,15 @@ export function home({ go }) {
     }
 
     // Square cards, two to a row: a large pill, the name, the time; Taken / Upcoming / Forgotten at the top right.
+    // The state is an icon: a tick when taken, a question mark when not taken or not marked, a stopwatch when it's coming up.
     const label = (d) => (d.status === 'taken' ? ['taken', L(lang, 'Taken', 'ले ली')]
-      : d.status === 'missed' ? ['missed', L(lang, 'Forgotten', 'छूट गई')] : ['upcoming', L(lang, 'Upcoming', 'आने वाली')]);
+      : d.status === 'missed' ? ['missed', L(lang, 'Not marked as taken', 'ली हुई नहीं दिखी')] : ['upcoming', L(lang, 'Upcoming', 'आने वाली')]);
     const todayList = doses.length
       ? `<p class="eyebrow" style="margin-top:4px">${L(lang, 'Today', 'आज')}</p>
          <div class="med-grid">${doses.map((d) => {
             const [cls, tag] = label(d);
             return `<div class="med-card" aria-label="${esc(`${d.med.name}, ${formatTime(d.time, lang)}, ${tag}`)}">
-              <span class="med-tag ${cls}">${esc(tag)}</span>
+              <span class="med-tag ${cls}" title="${esc(tag)}">${STATUS_ICON[cls]}</span>
               <div class="med-pill">${pillIcon(d.med, { box: 72, scale: 3.6, bg: 'transparent' })}</div>
               <p class="name" data-notr>${esc(d.med.name)} <span>${esc(d.med.dose || '')}</span></p>
               <p class="time">${esc(formatTime(d.time, lang))}</p>

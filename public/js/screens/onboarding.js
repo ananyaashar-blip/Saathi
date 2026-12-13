@@ -135,7 +135,7 @@ export function onboarding({ go, startAt = 'hello' }) {
       thinking: hindiUi ? 'समझ रही हूँ…' : 'Understanding…',
       heard: hindiUi ? 'सुन रही हूँ…' : 'Listening…',
       notheard: hindiUi ? 'माफ़ कीजिए, ठीक से सुन नहीं पाई। फिर से कहिए।' : 'Sorry, I didn’t catch that. Please say it again.'
-    }[s.on ? s.phase : 'idle'] || '';
+    }[s.on && !(s.showType && (s.phase === 'listen' || s.phase === 'heard' || s.phase === 'notheard')) ? s.phase : 'idle'] || '';
 
     const heardCard = (s.stage === 'hello' && s.detectedText) || (s.stage === 'q' && s.answer)
       ? `<div class="heard">
@@ -191,13 +191,18 @@ export function onboarding({ go, startAt = 'hello' }) {
         </div>
       </div>`);
 
-    setListening('mic', listening);
+    setListening('mic', listening && !s.showType);
+    voice.bargeIn = !s.showType;
     bind();
   }
 
   function bind() {
     const root = $('#screen');
-    on(root, '#mic', 'click', () => { if (s.on) pause(); else start(); });
+    on(root, '#mic', 'click', () => {
+      // Typing: the mic closes the keyboard and listens again.
+      if (s.on && s.showType) { s.showType = false; if (ctl) ctl.abort(); draw(); return; }
+      if (s.on) pause(); else { s.showType = false; start(); }
+    });
     on(root, '#skip', 'click', skipToHome);
     // Language not recognised: choose it from the list and carry on in it; skipping uses Hindi.
     on(root, '#pick', 'click', () => (s.stage !== 'unknown' ? pickLanguage(choose, null) : pickLanguage(choose, null, {
@@ -210,8 +215,8 @@ export function onboarding({ go, startAt = 'hello' }) {
     on(root, '#finish', 'click', finish);
     on(root, '#nophone', 'click', () => decide('skip'));
     // Keyboard beside the mic: type instead of speaking (and back again).
-    on(root, '#kbd', 'click', () => { s.showType = !s.showType; draw(); const el = $('#typed'); if (el) el.focus(); });
-    on(root, '#typephone', 'click', () => { s.showType = true; draw(); const el = $('#typed'); if (el) el.focus(); });
+    on(root, '#kbd', 'click', () => { s.showType = !s.showType; if (ctl) ctl.abort(); draw(); const el = $('#typed'); if (el) el.focus(); });
+    on(root, '#typephone', 'click', () => { s.showType = true; if (ctl) ctl.abort(); draw(); const el = $('#typed'); if (el) el.focus(); });
     on(root, '#contact', 'click', async () => {
       try {
         const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
@@ -264,18 +269,31 @@ export function onboarding({ go, startAt = 'hello' }) {
     else if (s.stage === 'q') questionLoop();
   }
 
+  // While the keyboard is open the mic is off: Saathi waits for the typed answer instead,
+  // and starts listening again only when the keyboard is closed.
   async function hear(languages) {
     if (s.pendingTyped) { const text = s.pendingTyped; s.pendingTyped = ''; return { text, language: s.lang }; }
-    ctl = new AbortController();
-    try {
-      return await voice.hear({
-        lang: s.lang, languages, signal: ctl.signal,
-        onState: (st) => { if (st === 'thinking') { s.phase = 'thinking'; draw(); } }
-      });
-    } catch (err) {
-      if (err.code === 'key_unavailable' || err.code === 'key_not_set' || err.code === 'no_stt' || err.status === 402) { stopForKey(); decision = 'pause'; return null; }
-      toast(explain(err));
-      return null;
+    for (;;) {
+      if (!alive || !s.on) return null;
+      ctl = new AbortController();
+      if (s.showType) {
+        const sig = ctl.signal;
+        await new Promise((res) => { if (sig.aborted) res(); else sig.addEventListener('abort', res, { once: true }); });
+        if (decision) return null;
+        continue;
+      }
+      try {
+        const r = await voice.hear({
+          lang: s.lang, languages, signal: ctl.signal,
+          onState: (st) => { if (st === 'thinking') { s.phase = 'thinking'; draw(); } }
+        });
+        if (!r && s.showType && !decision) continue;   // stopped because the keyboard opened
+        return r;
+      } catch (err) {
+        if (err.code === 'key_unavailable' || err.code === 'key_not_set' || err.code === 'no_stt' || err.status === 402) { stopForKey(); decision = 'pause'; return null; }
+        toast(explain(err));
+        return null;
+      }
     }
   }
 
@@ -525,7 +543,7 @@ export function onboarding({ go, startAt = 'hello' }) {
   }
 
   draw();
-  return () => { alive = false; decide('pause'); };
+  return () => { alive = false; decide('pause'); voice.bargeIn = true; };
 }
 
 // "my son Ravi" -> "your son Ravi"; "मेरा बेटा" -> "आपका बेटा" (and मेरी/मेरे).

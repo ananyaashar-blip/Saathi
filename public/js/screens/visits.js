@@ -1,7 +1,9 @@
 // Visits: every visit, newest first; each opens its summary, transcript and recording.
 // Any of it can be read aloud or translated into the person's language.
 import { render, esc, $, $$, on, toast, explain, SPEAKER_SVG, headRow } from '../ui.js';
-import { store, loadAudio } from '../store.js';
+import { store, loadAudio, saveAudio } from '../store.js';
+import { joinClips } from '../audio.js';
+import { playerHtml, mountPlayer } from '../player.js';
 import { voice, PLAYBACK_RATE } from '../voice.js';
 import { api } from '../api.js';
 import { formatDate, formatTime, t, LANGS, translateText } from '../i18n.js';
@@ -38,6 +40,7 @@ export function visitDetail({ id, go }) {
   const lang = p.lang || 'hi';
   const v = store.visit(id);
   if (!v) { go('#/visits'); return () => {}; }
+  let unmount = null;
   const s = { tab: 'summary', translated: lang !== 'en', rxUrl: null, rxBusy: false, busy: false, cache: {}, reading: false, audioUrl: null, open: {}, lineTr: {} };
 
   function summaryRows() {
@@ -99,7 +102,7 @@ export function visitDetail({ id, go }) {
              <button class="btn primary" id="addrx">${L(lang, 'Add the prescription', 'पर्ची जोड़ें')}</button>`;
     } else {
       body = s.audioUrl
-        ? `<div class="card teal stack center"><p>${L(lang, 'Full recording', 'पूरी रिकॉर्डिंग')}</p><audio controls src="${s.audioUrl}" style="width:100%" data-rate></audio></div>`
+        ? `<div class="card stack"><p class="eyebrow">${L(lang, 'Full recording', 'पूरी रिकॉर्डिंग')}</p>${playerHtml((en, hi) => L(lang, en, hi))}</div>`
         : `<p class="card">${L(lang, 'No recording saved on this phone.', 'इस फ़ोन पर रिकॉर्डिंग सेव नहीं है।')}</p>`;
     }
     const tabs = [['summary', L(lang, 'Summary', 'सारांश')], ['transcript', L(lang, 'Transcript', 'पूरी बात')], ['prescription', L(lang, 'Prescription', 'पर्ची')], ['audio', L(lang, 'Audio', 'ऑडियो')]];
@@ -112,7 +115,8 @@ export function visitDetail({ id, go }) {
       ${body}
       ${!v.confirmed && v.plan ? `<a class="btn pink" href="#/confirm/${esc(v.id)}">${L(lang, 'Check this visit', 'इस मुलाक़ात को जाँचें')}</a>` : ''}`);
     const root = $('#screen');
-    root.querySelectorAll('audio[data-rate]').forEach((a) => { a.preservesPitch = true; a.playbackRate = PLAYBACK_RATE; a.addEventListener('play', () => { a.playbackRate = PLAYBACK_RATE; }); });
+    if (unmount) { unmount(); unmount = null; }
+    if (s.tab === 'audio' && s.audioUrl) unmount = mountPlayer(root, s.audioUrl, { seconds: v.duration || 0, L: (en, hi) => L(lang, en, hi), onPlay: () => voice.stopSpeaking() });
     $$('[data-tab]', root).forEach((b) => b.addEventListener('click', () => { s.tab = b.dataset.tab; draw(); }));
     $$('[data-line]', root).forEach((b) => b.addEventListener('click', () => { const i = Number(b.dataset.line); s.open[i] = !s.open[i]; draw(); }));
     on(root, '#addrx', 'click', () => prescriptionSheet(lang, async (file) => {
@@ -142,7 +146,22 @@ export function visitDetail({ id, go }) {
   }
 
   if (v.hasRx) prescriptionUrl(v).then((u) => { s.rxUrl = u; if (s.tab === 'prescription') draw(); });
-  if (v.hasAudio) loadAudio(v.id).then((blob) => { if (blob) { s.audioUrl = URL.createObjectURL(blob); if (s.tab === 'audio') draw(); } });
+  if (v.hasAudio) loadAudio(v.id).then(async (blob) => {
+    if (!blob) return;
+    // Older example recordings were MP3 clips glued together, which report the first clip's length.
+    // Rebuild them once as one WAV with the true length.
+    if (/mpeg|mp3/.test(blob.type)) {
+      try {
+        const { blob: wav, seconds } = await joinClips([await blob.arrayBuffer()], 0);
+        await saveAudio(v.id, wav);
+        store.updateVisit(v.id, { duration: Math.round(seconds) });
+        v.duration = Math.round(seconds);
+        blob = wav;
+      } catch { /* play it as it is */ }
+    }
+    s.audioUrl = URL.createObjectURL(blob);
+    if (s.tab === 'audio') draw();
+  });
   draw();
-  return () => { voice.stopSpeaking(); if (s.audioUrl) URL.revokeObjectURL(s.audioUrl); if (s.rxUrl) URL.revokeObjectURL(s.rxUrl); $('#overlay').innerHTML = ''; };
+  return () => { if (unmount) unmount(); voice.stopSpeaking(); if (s.audioUrl) URL.revokeObjectURL(s.audioUrl); if (s.rxUrl) URL.revokeObjectURL(s.rxUrl); $('#overlay').innerHTML = ''; };
 }

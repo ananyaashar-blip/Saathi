@@ -5,13 +5,13 @@ import { store } from './store.js';
 import { voice } from './voice.js';
 import { api } from './api.js';
 import { dosesFor } from './schedule.js';
-import { formatTime } from './i18n.js';
+import { formatTime, tl } from './i18n.js';
 
 const L = (lang, en, hi) => (lang === 'hi' ? hi : en);
 const CLOSE_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const SEND_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>';
 
-export function askSheet() {
+export function askSheet({ greet = false } = {}) {
   const p = store.profile || {};
   const lang = p.lang || 'hi';
   const box = $('#overlay');
@@ -19,10 +19,17 @@ export function askSheet() {
   let ctl = null;
   let open = true;
 
-  const close = () => { open = false; if (ctl) ctl.abort(); voice.stopSpeaking(); box.innerHTML = ''; };
+  // They talked over an answer: stop (the voice already has) and listen to what they're saying.
+  const onBarge = () => { if (open && s.mode === 'answered') listen(); };
+  window.addEventListener('saathi-barge', onBarge);
+  const close = () => {
+    open = false; if (ctl) ctl.abort(); voice.stopSpeaking(); voice.bargeIn = true;
+    window.removeEventListener('saathi-barge', onBarge); box.innerHTML = '';
+  };
 
   function draw() {
     if (!open) return;
+    voice.bargeIn = s.mode !== 'chat';   // typing: keyboard taps mustn't cut the answer off
     const thread = s.thread.map((m) => m.me
       ? `<p class="bubble me" lang="${lang}">${esc(m.text)}</p>`
       : `<p class="bubble saathi${m.wait ? ' wait' : ''}" lang="${lang}">${m.wait ? esc(m.text) : `<span data-say="${esc(m.text)}">${esc(m.text)}</span>`}</p>`).join('');
@@ -130,5 +137,13 @@ export function askSheet() {
     draw();
   }
 
-  listen();
+  if (!greet) { listen(); return; }
+  // Opened by "Hey Saathi": say hello by name, then listen.
+  (async () => {
+    const hello = await tl('wakeHello', lang, { name: p.name || '' });
+    if (!open) return;
+    s.thread.push({ text: hello }); s.mode = 'answered'; draw();
+    await voice.speak(hello, lang);
+    if (open && (s.mode === 'answered')) listen();
+  })();
 }

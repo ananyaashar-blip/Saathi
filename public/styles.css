@@ -320,7 +320,8 @@ html[data-script="latin"] #app :is([data-notr], [data-keep], [lang="en"], .med-c
 /* Home: today's medicines as square cards, two to a row. */
 .med-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .med-card { position: relative; aspect-ratio: 1 / 1; box-sizing: border-box; background: #fff; border-radius: 22px; box-shadow: 0 1px 2px rgba(3,41,53,.04), 0 6px 20px rgba(3,41,53,.06); padding: 14px; display: flex; flex-direction: column; min-width: 0; }
-.med-card .med-tag { position: absolute; top: 18px; right: 14px; font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+.med-card .med-tag { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; }
+.med-tag.taken { background: var(--teal-soft); } .med-tag.upcoming { background: #F1EEF3; } .med-tag.missed { background: var(--pink-soft); }
 .med-tag.taken { color: #1F6278; } .med-tag.upcoming { color: #6B7080; } .med-tag.missed { color: var(--plum); }
 .med-card .med-pill { flex: 1 1 auto; min-height: 0; display: flex; align-items: flex-start; }
 .med-card .med-pill .pill-box { justify-content: flex-start; }
@@ -334,11 +335,12 @@ html[data-script="latin"] #app :is([data-notr], [data-keep], [lang="en"], .med-c
 .missed-card .small { color: var(--muted); }
 
 /* Everything done today: a soft moving gradient, and confetti when the app opens. */
-.done-card { position: relative; padding: 20px 20px 20px 84px; min-height: 92px; display: flex; flex-direction: column; justify-content: center; gap: 4px; border: none; background: linear-gradient(120deg, #FCE3FF, #E1EEF2, #F7F0F9, #FCE3FF); background-size: 300% 300%; animation: drift 9s ease-in-out infinite; box-shadow: 0 0 8px 4px rgba(3,41,53,.1); }
+.done-card { position: relative; flex-shrink: 0; padding: 18px 20px; display: flex; flex-direction: row; align-items: center; gap: 16px; border: none; background: linear-gradient(120deg, #FCE3FF, #E1EEF2, #F7F0F9, #FCE3FF); background-size: 300% 300%; animation: drift 9s ease-in-out infinite; box-shadow: 0 0 8px 4px rgba(3,41,53,.1); }
 .done-card .done-title { font-size: 20px; line-height: 1.3; font-weight: 600; }
 .done-card .small { color: var(--muted); font-size: 15px; }
 @keyframes drift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
-.confetti-btn { position: absolute; left: 20px; top: 50%; margin-top: -24px; width: 48px; height: 48px; border-radius: 50%; border: none; background: #fff; color: var(--teal); display: flex; align-items: center; justify-content: center; padding: 0; }
+.done-card .done-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.confetti-btn { position: relative; flex: none; width: 48px; height: 48px; border-radius: 50%; border: none; background: #fff; color: var(--teal); display: flex; align-items: center; justify-content: center; padding: 0; }
 .confetti-btn .bit { position: absolute; left: 21px; top: 19px; width: 7px; height: 11px; border-radius: 2px; opacity: 0; pointer-events: none; animation: burst 1.3s cubic-bezier(.15,.7,.3,1) forwards; }
 @keyframes burst { 0% { transform: translate(0,0) rotate(0); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .done-card { animation: none; } .confetti-btn .bit { display: none; } }
@@ -363,3 +365,30 @@ html[data-script="latin"] #app :is([data-notr], [data-keep], [lang="en"], .med-c
 .icon-btn.small { width: 44px; height: 44px; }
 .icon-btn.small svg { width: 20px; height: 20px; }
 .rx-photo { width: 100%; max-height: 360px; object-fit: contain; border-radius: 18px; background: #fff; box-shadow: var(--shadow); }
+
+/* No native scrollbars: on a computer they take up width and shift the text when they appear.
+   A thin bar floats over the content while scrolling instead (scrollbar.js), as on a phone. */
+#app, #app * { scrollbar-width: none; }
+#app ::-webkit-scrollbar, #app::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.oscroll { position: absolute; top: 0; right: 3px; width: 4px; border-radius: 2px; background: rgba(3,41,53,.32); opacity: 0; transition: opacity .35s ease; pointer-events: none; z-index: 30; }
+.oscroll.on { opacity: 1; transition-duration: .1s; }
+
+/* Visit recording player (player.js) */
+.player { display: flex; flex-direction: column; gap: 10px; }
+.pl-track { display: flex; flex-direction: column; gap: 4px; }
+.pl-track input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; --p: 0%; cursor: pointer; }
+.pl-track input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--teal) var(--p), var(--teal-soft) var(--p)); }
+.pl-track input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--teal-soft); }
+.pl-track input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--teal); }
+.pl-track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--teal); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(3,41,53,.25); }
+.pl-track input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--teal); border: 3px solid #fff; }
+.pl-times { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pl-row { display: grid; grid-template-columns: 1fr auto auto auto 1fr; align-items: center; gap: 14px; }
+.pl-side { display: flex; justify-content: flex-end; }
+.pl-play { width: 60px; height: 60px; border-radius: 50%; border: 0; background: var(--teal); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.pl-skip { width: 48px; height: 48px; border-radius: 50%; border: 0; background: transparent; color: var(--teal); display: grid; place-items: center; cursor: pointer; }
+.pl-speed { min-width: 56px; height: 36px; padding: 0 12px; border-radius: 18px; border: 1.5px solid var(--teal); background: transparent; color: var(--teal); font: 700 14px/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; }
+.pl-speed.on { background: var(--teal); color: #fff; }
+
+/* Cards in a scrolling page keep their full height: they never squash and overlap. */
+main > .card, main > .med-grid, main > .missed-card { flex-shrink: 0; }

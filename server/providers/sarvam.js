@@ -101,7 +101,8 @@ async function sttOnce(wav, languageCode, keyterms) {
     form.append('model', STT_MODEL);
     form.append('mode', STT_MODE);
     form.append('language_code', languageCode);
-    if (withTerms) for (const k of keyterms.slice(0, 50)) form.append('keyterms', String(k).slice(0, 64));
+    // Sarvam wants the key terms as one JSON array (sent one by one they're rejected, costing a second call).
+    if (withTerms) form.append('keyterms', JSON.stringify(keyterms.slice(0, 50).map((k) => String(k).slice(0, 64))));
     const res = await fetch(BASE + '/speech-to-text', {
       method: 'POST',
       headers: { 'api-subscription-key': process.env.SARVAM_API_KEY },

@@ -52,6 +52,7 @@ const S = {
   setupDone: { en: 'All set! I’ll remember all of this. You can change any of it later, just by telling me.', hi: 'सब तैयार है! मैं ये सब याद रखूँगी। कभी भी बस बोलकर बदल सकते हैं।' },
   notHeard: { en: 'Sorry, I didn’t quite catch that. Could you say it again?', hi: 'माफ़ कीजिए, मैं ठीक से सुन नहीं पाई। एक बार फिर कहेंगे?' },
   notHeardTap: { en: 'It’s a little noisy. You can also tap your answer.', hi: 'थोड़ा शोर है। आप अपना जवाब दबाकर भी चुन सकते हैं।' },
+  wakeHello: { en: 'Hello {name}, how can I help you?', hi: 'नमस्ते {name} जी, मैं आपकी क्या मदद कर सकती हूँ?' },
   wakeHeard: { en: 'Lovely, I know your voice now.', hi: 'बहुत बढ़िया, मैंने आपकी आवाज़ पहचान ली।' },
   remind: { en: '{name} ji, it’s time for your {med}. {amount}, {food}.', hi: '{name} जी, आपकी {med} का समय हो गया है। {amount}, {food}।' },
   remindAgain: { en: 'It’s me again. Is now a good time for your {med}?', hi: 'मैं फिर से। क्या अभी {med} लेने का सही समय है?' },

@@ -72,12 +72,13 @@ export function confirm({ go, id }) {
 `);
 
     setListening('cmic', s.micOn);
+    voice.bargeIn = !s.typing;
     const root = $('#screen');
     on(root, '#read', 'click', readAll);
     on(root, '#all', 'click', confirmAll);
     on(root, '#cmic', 'click', voiceConfirm);
     on(root, '#upload', 'click', uploadSheet);
-    on(root, '#ckbd', 'click', () => { s.typing = !s.typing; draw(); const el = $('#ctext'); if (el) el.focus(); });
+    on(root, '#ckbd', 'click', () => { s.typing = !s.typing; if (s.typing && s.micOn) { if (ctl) ctl.abort(); s.micOn = false; } draw(); const el = $('#ctext'); if (el) el.focus(); });
     const cform = $('#cform');
     if (cform) cform.addEventListener('submit', (e) => { e.preventDefault(); const v = $('#ctext').value.trim(); if (v) { s.typing = false; handleSaid(v); } });
     $$('[data-fix]', root).forEach((b) => b.addEventListener('click', () => fixByVoice(Number(b.dataset.fix))));
@@ -229,10 +230,12 @@ export function confirm({ go, id }) {
 
   async function voiceConfirm() {
     if (s.micOn) { if (ctl) ctl.abort(); s.micOn = false; draw(); return; }
+    s.typing = false;   // speaking instead of typing: close the keyboard
     s.micOn = true; draw();
     ctl = new AbortController();
     try {
       const r = await voice.hear({ lang, languages: [lang, 'en'], signal: ctl.signal });
+      if (!s.micOn) return draw();   // stopped: the keyboard opened, or the mic was tapped
       s.micOn = false;
       if (!r || !r.text) { toast(t('notHeard', lang)); return draw(); }
       return handleSaid(r.text);
@@ -312,5 +315,5 @@ export function confirm({ go, id }) {
 
   draw();
   if (plan() && !visit.confirmed) setTimeout(() => { if (alive && !s.reading) readAll(); }, 400);
-  return () => { alive = false; if (ctl) ctl.abort(); voice.stopSpeaking(); };
+  return () => { alive = false; if (ctl) ctl.abort(); voice.stopSpeaking(); voice.bargeIn = true; };
 }

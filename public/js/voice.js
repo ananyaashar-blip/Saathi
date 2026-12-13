@@ -79,7 +79,21 @@ export class Voice {
 
   async openMic() { await this.mic.open(); }
 
+  /** They spoke over Saathi in the last few seconds, and nobody has listened to it yet. */
+  get barged() { return Boolean(this._barge && Date.now() - this._barge.at < 3000); }
+
+  // While Saathi talks, listen for the person talking over it: stop at once and hand their words on.
+  _armBarge() {
+    if (!this.mic.ready || this.bargeIn === false) return;
+    this.mic.onBarge = (frames) => {
+      this._barge = { frames, at: Date.now() };
+      this.stopSpeaking();
+      window.dispatchEvent(new Event('saathi-barge'));
+    };
+  }
+
   stopSpeaking() {
+    this.mic.onBarge = null;
     this.audio.pause();
     if (this._end) { const end = this._end; this._end = null; end(); }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
@@ -90,9 +104,12 @@ export class Voice {
   /** Speak text in a language. Resolves when finished (or stopped). */
   async speak(text, lang = 'hi') {
     if (!text) return;
+    // They just interrupted: don't carry on with the next line, listen to them first.
+    if (this.barged) return;
     this.stopSpeaking();
     this.speaking = true;
     this.mic.muted = true; // don't let Saathi hear itself
+    this._armBarge();
     try {
       if (this.services.language) {
         try {
@@ -110,6 +127,7 @@ export class Voice {
       }
       await this._browserSpeak(text, lang);
     } finally {
+      this.mic.onBarge = null;
       this.speaking = false;
       this._say = null;
       window.dispatchEvent(new Event('saathi-say'));
@@ -189,14 +207,23 @@ export class Voice {
   async hear({ lang, languages, signal, onState, startTimeoutMs, silenceMs, maxMs } = {}) {
     if (this.services.transcription) {
       await this.openMic();
-      const pcm = await this.mic.listenOnce({ signal, onState, startTimeoutMs, silenceMs, maxMs });
+      const seed = this.barged ? this._barge.frames : null;
+      this._barge = null;
+      const send = (audio) => api.transcribe(wavBase64(audio), languages || (lang ? [lang] : undefined), {
+        dictionary: this.dictionary, userName: this.userName || undefined
+      });
+      // Start understanding at the first pause; if they carry on talking, that guess is dropped.
+      let early = null;
+      const pcm = await this.mic.listenOnce({
+        signal, onState, startTimeoutMs, silenceMs, maxMs, seed,
+        onPause: (soFar) => { if (durationSeconds(soFar) >= 0.35) { early = send(soFar); early.catch(() => {}); } },
+        onResume: () => { early = null; }
+      });
       if (!pcm || durationSeconds(pcm) < 0.35) return null;
       onState && onState('thinking');
       let r;
       try {
-        r = await api.transcribe(wavBase64(pcm), languages || (lang ? [lang] : undefined), {
-          dictionary: this.dictionary, userName: this.userName || undefined
-        });
+        r = early ? await early.catch(() => send(pcm)) : await send(pcm);
       } catch (err) {
         // Key missing or out of credits: stop listening and say why.
         if (err.code === 'key_not_set' || err.status === 402 || /credit/i.test(err.message || '')) {
