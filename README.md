@@ -8,6 +8,14 @@ Built for the **Wispr Flow × Scaler** hackathon.
 
 
 ### Latest changes
+- **"Hey Saathi":** on a quiet screen, saying it opens the Helper, which greets you by name and listens. Only short bursts of speech (under ~3 s) are checked, and only once the mic is already allowed.
+- **Talk over it:** speaking while Saathi talks stops it within about a quarter of a second, and your first words are kept.
+- **Natural pauses:** Saathi waits 1.5 s of quiet (1.8 s after only a word or two) so a thinking pause doesn't cut you off; it starts understanding early in the pause so replies stay quick.
+- **Faster listening:** medicine-name hints are now sent the way Sarvam accepts them, so each answer takes one speech-to-text call (about 0.9 s) instead of two.
+- **Typing turns the mic off** in setup, the Helper and Confirm.
+- **Helper** answers from the whole visit (the plan, what was said and the prescription), newest visit first, in short, gender-neutral sentences.
+- **Recording player:** the true length, back/forward 10 s, and a speed chip (1×, 1.25×, 1.5×, 0.75×); no browser cast button.
+- **Home:** a tick, question mark or stopwatch on each medicine card; the "all done" card fits its text in any language; no scrollbar shift on a computer.
 - Setup: "Tap to speak" turns into "Listening…" in the same spot, in front of the pulse; the keyboard sits bottom left and Choose language bottom right; the script toggle sits under the progress bar.
 - The script toggle is in the same place on every screen: on the right, on the heading's row.
 - Home: square medicine cards, two to a row (pill, name, time; Taken / Upcoming / Forgotten top right); a card for a missed dose ("Looks like you haven't taken your … today", I took it / Not yet, and a note to check with the doctor); a gradient "all done" card with confetti; Record a doctor's visit stays fixed while the page scrolls; Complete setup is a secondary button; no read-aloud button.
@@ -82,7 +90,7 @@ All 22 scheduled languages plus English: Assamese, Bengali, Bodo, Dogri, Gujarat
 5. **Read back and confirm.** Medicines are grouped into **one card per time of day** ("after breakfast · 8:15 am"). Each medicine shows a pill icon drawn to its shape, size and colour, plus its name, dose and how many to take. Fix anything by voice or by typing, or tap the photo button beside the mic to **add the prescription** (take a photo or pick one from the gallery): Sarvam's Document AI reads it and fills in doses and medicines the visit left unclear. Unclear medicines get **no reminder** until confirmed, or are marked "ask the doctor". **Set My Reminders** finishes.
 6. **Spoken reminders.** Dose times come from your meal times (15 minutes after food, 15 before, or 30 minutes before bed), shown as am/pm. A reminder styled like a phone's home-screen notification speaks to you; answer "taken" or "later" by voice or with big buttons. Later snoozes 10 minutes, up to 3 times.
 7. **Home and visits.** Today's medicines appear as the same time-of-day cards. Each visit keeps its summary, transcript and audio, and everything can be read aloud or translated.
-8. **Ask anything.** Tap **Ask** in the bottom bar (Home, Ask, Visits, Profile) on any tab: it opens already listening. If it's too noisy to hear you, Saathi says so and offers **Try again** or **Type it**; the keyboard button turns Ask into a chat at any time. Ask, for example "When do I go back to the doctor?". Saathi shows your question, then answers only from your saved visits.
+8. **Ask anything.** Tap **Helper** in the bottom bar (Home, Helper, Visits, Profile) on any tab, or say **"Hey Saathi"**: it opens already listening. If it's too noisy to hear you, Saathi says so and offers **Try again** or **Type it**; the keyboard button turns Ask into a chat at any time. Ask, for example "When do I go back to the doctor?". Saathi shows your question, then answers only from your saved visits.
 
 Everything is stored **on the phone** (localStorage and IndexedDB). There is no account and no server database.
 
