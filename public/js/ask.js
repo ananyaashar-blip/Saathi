@@ -106,7 +106,17 @@ export function askSheet() {
     s.mode = after; s.busy = true; draw();
     let answer;
     try {
-      const visits = store.visits.filter((v) => v.confirmed).map((v) => ({ date: v.date, plan: v.plan }));
+      // Everything the person can see about each visit, newest first: the plan, what was said, the prescription.
+      // The example visit counts like any other, and is rebuilt in the new language when the language changes.
+      const visits = store.visits.filter((v) => v.confirmed)
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+        .map((v) => ({
+          date: v.date,
+          plan: v.plan,
+          conversation: (v.transcript || []).filter((l) => l.text)
+            .map((l) => ({ who: l.who, said: l.translation || l.text })),
+          prescription: v.rxText || undefined
+        }));
       // Today's doses at the person's own meal times, so "when do I take…" gets their real time.
       const schedule = dosesFor().map((d) => ({ medicine: d.med.name, dose: d.med.dose, amount: d.med.amount, meal: d.meal, food: d.med.food, time: formatTime(d.time, 'en'), status: d.status }));
       const r = await api.ask(question, visits, { meals: p.meals }, lang, { schedule, pace: voice.pace });
