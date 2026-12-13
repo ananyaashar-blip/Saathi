@@ -38,9 +38,6 @@ Without Docker: `npm install && npm start`. Tests: `npm test`.
 
 **Port 3000 already in use?** An older copy is still running: `docker stop $(docker ps -q --filter publish=3000)`, then `docker compose up --force-recreate`.
 
-### Deploy on Vercel
-
-Import the GitHub repo in Vercel. Then, under **Settings → Environment Variables**, add `SARVAM_API_KEY` (and optionally `SARVAM_TTS_SPEAKER`), and **redeploy**, because new variables only apply to a fresh deployment. Anyone with the link can use your Sarvam credits, so share it carefully.
 
 ## Keys
 
