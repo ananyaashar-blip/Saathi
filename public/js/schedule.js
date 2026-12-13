@@ -40,7 +40,7 @@ export function doseTime(meal, food, meals) {
 /** All doses for a date, sorted by time, with their logged status. */
 export function dosesFor(date = todayIso()) {
   const profile = store.profile || {};
-  const meals = profile.meals || DEFAULT_MEALS;
+  const mealTimes = profile.meals || DEFAULT_MEALS;
   const log = store.dayLog(date);
   const doses = [];
   for (const v of store.visits) {
@@ -48,14 +48,17 @@ export function dosesFor(date = todayIso()) {
     const since = daysBetween(v.date, date);
     if (since < 0) continue;
     (v.plan.medicines || []).forEach((med, i) => {
-      if (med.unclear || med.askDoctor) return;              // never remind about something unconfirmed
-      const days = med.days || 30;
+      // The visit is confirmed: every medicine on it shows on Home and reminds, even one whose dose is
+      // still to be asked (the reminder then names no dose). Only a medicine still marked unclear is left out.
+      if (med.unclear && !med.askDoctor) return;
+      const days = Number(med.days) || 30;
       if (since >= days) return;
-      if (!med.meals || !med.meals.length) return;          // no timing confirmed: no reminder
-      med.meals.forEach((meal) => {
+      // No meal was named ("once a day"): remind in the morning, which the person can change on the plan.
+      const meals = med.meals && med.meals.length ? med.meals : ['breakfast'];
+      meals.forEach((meal) => {
         const id = `${v.id}:${i}:${meal}`;
         const entry = log[id] || {};
-        const time = doseTime(meal, med.food, meals);
+        const time = doseTime(meal, med.food, mealTimes);
         let status = entry.status || 'due';
         // Past its 3-hour window today and never answered: count it as missed.
         if (status === 'due' && date === todayIso() && toMin(time) + 180 < toMin(nowHHMM())) status = 'missed';

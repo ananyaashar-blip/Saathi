@@ -279,7 +279,9 @@ export function confirm({ go, id }) {
     if (ctl) ctl.abort();
     voice.stopSpeaking();
     const pl = { ...plan() };
-    pl.medicines = (pl.medicines || []).map((m) => (m.unclear && !m.askDoctor ? { ...m, askDoctor: true } : m));
+    // The person heard the plan and said it's right: accept it. Only a medicine with no dose at all is kept
+    // aside to ask the doctor about (it still shows on Home and reminds at its time, without a dose).
+    pl.medicines = (pl.medicines || []).map((m) => (m.unclear && !m.askDoctor ? (m.dose ? { ...m, unclear: false } : { ...m, askDoctor: true }) : m));
     store.updateVisit(visit.id, { plan: pl, confirmed: true, confirmedAt: new Date().toISOString() });
     visit = store.visit(visit.id);
     s.finished = true;
@@ -302,9 +304,9 @@ export function confirm({ go, id }) {
           return `<div class="list-row"><span class="grow">${esc(d.title)}</span><b class="small" style="color:${flagged ? 'var(--plum)' : 'var(--green)'}">${esc(state)}</b></div>`;
         }).join('')}</div>
       </div>
-      ${next ? `<button class="btn primary big" id="hear">${L(lang, 'Hear how a reminder sounds', 'सुनिए रिमाइंडर कैसा लगेगा')}</button>` : ''}
+      ${next ? `<button class="btn primary big" id="hear">${L(lang, 'See how a reminder looks', 'देखिए रिमाइंडर कैसा दिखेगा')}</button>` : ''}
       <a class="btn ghost big" href="#/home">${L(lang, 'Go home', 'होम पर चलें')}</a>`);
-    on($('#screen'), '#hear', 'click', () => showReminder(next, {}));
+    on($('#screen'), '#hear', 'click', () => showReminder(next, { preview: true }));
   }
 
   function drawNoPlan() {

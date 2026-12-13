@@ -33,7 +33,7 @@ Extract ONLY what the doctor actually said. Never invent a medicine, dose, test 
 If a dose, name or timing is uncertain, keep your best reading and set "unclear": true.
 Timing words: "subah"/morning = breakfast, "dopahar"/afternoon = lunch, "raat ko"/at night/"sone se pehle" = bedtime,
 "khane ke baad"/after food/"<meal> ke baad"/"after <meal>" = "after", "khane se pehle"/before food = "before".
-"After breakfast and dinner" means two meals. If a medicine is mentioned more than once, list it ONCE with the most complete details.
+"After breakfast and dinner" means two meals. If only a frequency is given, use: once a day = breakfast, twice a day = breakfast and dinner, three times a day = breakfast, lunch and dinner, at night = bedtime. Set "unclear" only when the medicine name or dose itself is uncertain, not for ordinary wording. If a medicine is mentioned more than once, list it ONCE with the most complete details.
 Convert relative dates using today's date. Write values in simple English.
 Medicine names may be transcribed in Devanagari or other Indian scripts; write them in English letters,
 using the exact spelling from this list when one matches: ${MEDICINE_DICTIONARY.join(', ')}.

@@ -115,7 +115,7 @@ export function home({ go }) {
       ${todayList}
       ${aheadList}
       ${latestCard}
-      ${next ? `<button class="link" id="test" style="align-self:center">${L(lang, 'Try a reminder now', 'अभी रिमाइंडर सुनें')}</button>` : ''}
+      ${next ? `<button class="link" id="test" style="align-self:center">${L(lang, 'See how a reminder looks', 'देखिए रिमाइंडर कैसा दिखेगा')}</button>` : ''}
       <div class="grow"></div>
       <div class="sticky-cta"><a class="btn primary big" href="#/record">${MIC_SVG.replace('<svg', '<svg width="24" height="24" fill="none" stroke="#032935" stroke-width="2.2" stroke-linecap="round"')} ${L(lang, 'Record a doctor’s visit', 'डॉक्टर की बात रिकॉर्ड करें')}</a></div>
     `);
@@ -126,7 +126,7 @@ export function home({ go }) {
     on(root, '#tookit', 'click', () => { const m = dosesFor(todayIso()).find((d) => d.status === 'missed'); if (m) mark(m, 'taken'); });
     on(root, '#notyet', 'click', () => { hideMissed = true; draw(); });
     on(root, '#confetti', 'click', () => { burst = true; draw(); });
-    on(root, '#test', 'click', () => showReminder(next, { onDone: draw }));
+    on(root, '#test', 'click', () => showReminder(next, { onDone: draw, preview: true }));
   }
 
   function mark(dose, status) {
